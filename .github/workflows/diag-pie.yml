@@ -1,0 +1,26 @@
+name: Diag pie text
+on:
+  push:
+    branches: [diag/pie-text]
+permissions:
+  contents: read
+jobs:
+  pie:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: ./build-xcframework.sh --macos-only
+      - run: cd GiroCrabApp && swift build --build-tests
+      - run: cd GiroCrabApp && swift test --skip-build --filter 'AccountCurrencyInChartsTests/testCategoryPie'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pie
+          path: /tmp/pie

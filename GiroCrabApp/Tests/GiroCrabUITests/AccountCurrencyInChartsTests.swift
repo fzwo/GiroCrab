@@ -60,6 +60,26 @@ final class AccountCurrencyInChartsTests: XCTestCase {
     }
 
     private func readable(_ view: NSView) throws -> String {
+        let name = self.name.replacingOccurrences(of: "[^A-Za-z]", with: "", options: .regularExpression)
+        for scale in [2, 3, 4] {
+            let rep = try XCTUnwrap(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * scale, pixelsHigh: Int(view.bounds.height) * scale,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            rep.size = view.bounds.size
+            view.cacheDisplay(in: view.bounds, to: rep)
+            for minimum in [Float(0), 0.01] {
+                let request = VNRecognizeTextRequest()
+                request.recognitionLanguages = ["de-DE"]
+                request.usesLanguageCorrection = false
+                if minimum > 0 { request.minimumTextHeight = minimum }
+                try VNImageRequestHandler(cgImage: XCTUnwrap(rep.cgImage)).perform([request])
+                let read = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " | ")
+                print("DIAG \(name) scale=\(scale) min=\(minimum) screen=\(NSScreen.main?.backingScaleFactor ?? 0) shares=\(model.categoryShares.map { "\($0.rows.count)" } ?? "nil"): \(read)")
+            }
+            try FileManager.default.createDirectory(atPath: "/tmp/pie", withIntermediateDirectories: true)
+            try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/pie/\(name)-\(scale).png"))
+        }
         // twice the size on every display, so small text is read on a CI Mac too
         let rep = try XCTUnwrap(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * 2, pixelsHigh: Int(view.bounds.height) * 2,
