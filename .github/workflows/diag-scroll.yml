@@ -21,6 +21,7 @@ jobs:
       - run: ./build-xcframework.sh --macos-only
       - run: cd GiroCrabApp && swift build --build-tests
       - run: cd GiroCrabApp && for i in 1 2 3; do swift test --skip-build --filter $T || true; done
-      - run: sed -i '' 's/layoutHeight: 1100/layoutHeight: 1000/' GiroCrabApp/Tests/GiroCrabUITests/BookingListScrollTests.swift && git diff --stat
+      - run: |
+          sed -i '' 's/1100)/1000)/' GiroCrabApp/Tests/GiroCrabUITests/BookingListScrollTests.swift && git diff --stat
       - run: cd GiroCrabApp && swift build --build-tests
       - run: cd GiroCrabApp && swift test --skip-build --filter $T || true
