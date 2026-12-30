@@ -150,11 +150,15 @@ final class BookingListScrollTests: XCTestCase {
             model.moveSelection(-.max)
             try await scrollSettles()
             let start = try offset()
+            if let l = findList(), let d = l.documentView {
+                print("PROBE screen \(NSScreen.main?.frame.size ?? .zero) scroller \(NSScroller.preferredScrollerStyle.rawValue) window \(window.frame.size) content \(window.contentView?.frame.size ?? .zero) \(size) list \(l.convert(l.bounds, to: nil)) doc \(d.frame.size)")
+            }
             for index in [1, 2, 3, 2] {
                 model.moveSelection(index - (ids.firstIndex(of: try XCTUnwrap(model.selectedBookingID)) ?? 0))
                 try await Task.sleep(for: .milliseconds(700))
                 XCTAssertEqual(model.selectedBookingID, ids[index])
                 XCTAssertEqual(try offset(), start, accuracy: 1, "\(size), row \(index)")
+                print("PROBE   \(size) row \(index) offset \(try offset()) visible \(ids.prefix(8).filter(visibleIDs.contains).count) doc \(findList()?.documentView?.frame.height ?? 0)")
             }
             model.moveSelectionToEnd()
             try await wait(for: "last row") { // the rest of the list loads first

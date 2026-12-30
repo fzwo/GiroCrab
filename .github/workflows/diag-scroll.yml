@@ -1,0 +1,26 @@
+name: Diag scroll
+on:
+  push:
+    branches: [diag/scroll-4333]
+permissions:
+  contents: read
+jobs:
+  scroll:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+      T: testCompactArrowKeysLeaveTheListInPlaceWithRoomyRows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - run: ./build-xcframework.sh --macos-only
+      - run: cd GiroCrabApp && swift build --build-tests
+      - run: cd GiroCrabApp && for i in 1 2 3; do swift test --skip-build --filter $T || true; done
+      - run: git checkout 7a42f75c5bcd441b6886315aaa88649196526137 -- GiroCrabApp/Sources && git rm -q --cached GiroCrabApp/Tests/GiroCrabUITests/PeriodStepTests.swift && rm GiroCrabApp/Tests/GiroCrabUITests/PeriodStepTests.swift && git checkout 7a42f75c5bcd441b6886315aaa88649196526137 -- GiroCrabApp/Tests/GiroCrabUITests/CategorySumFilterTests.swift
+      - run: cd GiroCrabApp && swift build --build-tests
+      - run: cd GiroCrabApp && for i in 1 2 3; do swift test --skip-build --filter $T || true; done
