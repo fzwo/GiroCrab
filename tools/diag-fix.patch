@@ -1,0 +1,66 @@
+diff --git a/GiroCrabApp/Sources/GiroCrabUI/BookingListView.swift b/GiroCrabApp/Sources/GiroCrabUI/BookingListView.swift
+index 480ccb24d..c663b0039 100644
+--- a/GiroCrabApp/Sources/GiroCrabUI/BookingListView.swift
++++ b/GiroCrabApp/Sources/GiroCrabUI/BookingListView.swift
+@@ -441,6 +441,7 @@ private struct BookingScrollerInsets: NSViewRepresentable {
+ 
+         override func viewDidMoveToWindow() {
+             super.viewDidMoveToWindow()
++            keepScroller()
+             scheduleUpdate()
+         }
+ 
+@@ -449,12 +450,21 @@ private struct BookingScrollerInsets: NSViewRepresentable {
+             scheduleUpdate()
+         }
+ 
++        /// A scroller that takes up width must not come and go with the length of the list: without it the list
++        /// is wider and gets shorter or longer, so near the height of the window neither state is stable and the
++        /// layout never ends (#4517). `.scrollIndicators(.visible)` still lets it hide.
++        private func keepScroller() {
++            guard let scrollView = enclosingScrollView, scrollView.autohidesScrollers else { return }
++            scrollView.autohidesScrollers = false
++        }
++
+         private func scheduleUpdate() {
+             guard window != nil else { return }
+             // Let SwiftUI finish tiling the scroll view before setting its native insets.
+             DispatchQueue.main.async { [weak self] in
+                 guard let self, let scrollView = enclosingScrollView else { return }
+                 stream?.view = scrollView
++                keepScroller()
+                 var insets = scrollView.scrollerInsets
+                 guard insets.top != 4 || insets.bottom != 4 else { return }
+                 insets.top = 4
+diff --git a/GiroCrabApp/Tests/GiroCrabUITests/ControlsInEffectTests.swift b/GiroCrabApp/Tests/GiroCrabUITests/ControlsInEffectTests.swift
+index d4182f7ce..506216a29 100644
+--- a/GiroCrabApp/Tests/GiroCrabUITests/ControlsInEffectTests.swift
++++ b/GiroCrabApp/Tests/GiroCrabUITests/ControlsInEffectTests.swift
+@@ -106,6 +106,27 @@ final class ControlsInEffectTests: XCTestCase {
+         XCTAssertEqual(searchFields(), 1, "also when the toolbar goes during a search")
+     }
+ 
++    /// With scroll bars that are always visible, one that hides when the list fits lets the window lay itself out
++    /// forever (#4517). The test looks at the setting: the loop itself would hang the run.
++    func testTheScrollBarOfTheBookingListNeverHides() throws {
++        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1360, height: 820), styleMask: [.titled],
++                              backing: .buffered, defer: false)
++        window.isReleasedWhenClosed = false
++        window.contentView = NSHostingView(rootView: BookingStreamView().environment(model))
++        defer { window.close() }
++        func scrollViews(_ view: NSView) -> [NSScrollView] {
++            (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
++        }
++        let root = try XCTUnwrap(window.contentView)
++        for selection in [SidebarItem.allAccounts, .newBookings] {
++            model.sidebarSelection = selection
++            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
++            let list = try XCTUnwrap(scrollViews(root).max { $0.frame.height < $1.frame.height })
++            XCTAssertGreaterThan(list.frame.width, 1000, "control: the list, not a part of it")
++            XCTAssertFalse(list.autohidesScrollers, "\(selection)")
++        }
++    }
++
+     func testSimpleViewOffersOnlyEffectiveFiltersInNewBookings() {
+         let all = BookingHeaderLayout.Item.allCases
+         model.sidebarSelection = .newBookings
