@@ -1,0 +1,96 @@
+commit 79b3228314f635fbb3b656c10973be953d26d174
+Author: Dr_Prinz <122379355+dr-prinz@users.noreply.github.com>
+Date:   Thu Dec 31 17:37:04 2026 +0100
+
+    fix: macOS-Suchzeile verdeckt den Kopf der Buchungsliste nicht mehr (#4158) (#4495)
+    
+    Fixes #4158
+    
+    AI-Orchestrator: Google Gemini
+    AI-Agent: Claude Code (bugfix_autopilot)
+    AI-Model: claude-opus, claude-sonnet, claude-haiku
+    Verification: cargo fmt, clippy -D warnings, tests
+    
+    Co-authored-by: Google Gemini <gemini@google.com>
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git b/GiroCrabApp/Sources/GiroCrabUI/RootView.swift a/GiroCrabApp/Sources/GiroCrabUI/RootView.swift
+index d6214ca7f..a1bc660ae 100644
+--- b/GiroCrabApp/Sources/GiroCrabUI/RootView.swift
++++ a/GiroCrabApp/Sources/GiroCrabUI/RootView.swift
+@@ -1569,26 +1569,8 @@ struct ToolbarSearchField: View {
+     }
+ }
+ 
+-/// A search row above `content`, which moves down instead of being covered (#4158).
+-struct ToolbarSearchRow<Bar: View>: ViewModifier {
+-    let shown: Bool
+-    @ViewBuilder let bar: () -> Bar
+-
+-    func body(content: Content) -> some View {
+-        content.safeAreaInset(edge: .top, spacing: 0) {
+-            if shown {
+-                bar()
+-                    .padding(8)
+-                    .frame(maxWidth: .infinity)
+-                    .background(.bar)
+-                    .overlay(alignment: .bottom) { Divider() }
+-            }
+-        }
+-    }
+-}
+-
+ /// ⌘F while the toolbar search field is not on screen (overflow of a narrow window, #3225):
+-/// shows the same field in its own row above the list and focuses it. It also shows while a search is active
++/// shows the same field as an overlay at the top of the list and focuses it. It also shows while a search is active
+ /// and the whole toolbar is hidden.
+ struct ToolbarSearchFallback: ViewModifier {
+     @Binding var text: String
+@@ -1602,29 +1584,32 @@ struct ToolbarSearchFallback: ViewModifier {
+     func body(content: Content) -> some View {
+         content
+             .background(SearchHostReader(host: host))
+-            .modifier(ToolbarSearchRow(shown: shown) {
+-                HStack(spacing: 8) {
+-                    ToolbarSearchField(text: $text, showsLiteralSearch: showsLiteralSearch,
+-                                       searchLiterally: searchLiterally)
+-                        .background(.regularMaterial, in: Capsule())
+-                    // text, not a second ✕ next to the field's clear button
+-                    Button("Schließen") {
+-                        // no filtered list without a visible search field
+-                        text = ""
+-                        shown = false
++            .overlay(alignment: .top) {
++                if shown {
++                    HStack(spacing: 8) {
++                        ToolbarSearchField(text: $text, showsLiteralSearch: showsLiteralSearch,
++                                           searchLiterally: searchLiterally)
++                            .background(.regularMaterial, in: Capsule())
++                        Button {
++                            // no filtered list without a visible search field
++                            text = ""
++                            shown = false
++                        } label: {
++                            Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.tertiary)
++                        }
++                        .buttonStyle(.plain)
++                        .accessibilityLabel("Schließen")
+                     }
+-                    .buttonStyle(.borderless)
+-                    .appFont(.callout)
+-                    .fixedSize()
++                    .padding(8)
+                 }
+-            })
++            }
+             // nothing filters unseen, also while the whole toolbar is hidden
+             .onChange(of: !toolbarShown && !text.isEmpty, initial: true) { _, unseen in if unseen { shown = true } }
+             .onChange(of: toolbarShown) { _, visible in if visible { shown = false } }
+             .onReceive(NotificationCenter.default.publisher(for: ToolbarSearch.fallbackRequest)) { request in
+                 guard ToolbarSearch.isRequest(request, from: host.view?.window) else { return }
+                 shown = true
+-                // the row's field exists after this pass: it takes the focus then
++                // the overlay field exists after this pass: it takes the focus then
+                 DispatchQueue.main.async {
+                     NotificationCenter.default.post(name: ToolbarSearch.focusRequest, object: nil)
+                 }
