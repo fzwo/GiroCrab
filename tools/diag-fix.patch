@@ -1,66 +1,135 @@
 diff --git a/GiroCrabApp/Sources/GiroCrabUI/BookingListView.swift b/GiroCrabApp/Sources/GiroCrabUI/BookingListView.swift
-index 480ccb24d..c663b0039 100644
+index 480ccb24d..26edfc9e2 100644
 --- a/GiroCrabApp/Sources/GiroCrabUI/BookingListView.swift
 +++ b/GiroCrabApp/Sources/GiroCrabUI/BookingListView.swift
-@@ -441,6 +441,7 @@ private struct BookingScrollerInsets: NSViewRepresentable {
- 
-         override func viewDidMoveToWindow() {
-             super.viewDidMoveToWindow()
-+            keepScroller()
-             scheduleUpdate()
-         }
- 
-@@ -449,12 +450,21 @@ private struct BookingScrollerInsets: NSViewRepresentable {
-             scheduleUpdate()
-         }
- 
-+        /// A scroller that takes up width must not come and go with the length of the list: without it the list
-+        /// is wider and gets shorter or longer, so near the height of the window neither state is stable and the
-+        /// layout never ends (#4517). `.scrollIndicators(.visible)` still lets it hide.
-+        private func keepScroller() {
-+            guard let scrollView = enclosingScrollView, scrollView.autohidesScrollers else { return }
-+            scrollView.autohidesScrollers = false
-+        }
-+
-         private func scheduleUpdate() {
-             guard window != nil else { return }
-             // Let SwiftUI finish tiling the scroll view before setting its native insets.
-             DispatchQueue.main.async { [weak self] in
-                 guard let self, let scrollView = enclosingScrollView else { return }
-                 stream?.view = scrollView
-+                keepScroller()
-                 var insets = scrollView.scrollerInsets
-                 guard insets.top != 4 || insets.bottom != 4 else { return }
-                 insets.top = 4
-diff --git a/GiroCrabApp/Tests/GiroCrabUITests/ControlsInEffectTests.swift b/GiroCrabApp/Tests/GiroCrabUITests/ControlsInEffectTests.swift
-index d4182f7ce..506216a29 100644
---- a/GiroCrabApp/Tests/GiroCrabUITests/ControlsInEffectTests.swift
-+++ b/GiroCrabApp/Tests/GiroCrabUITests/ControlsInEffectTests.swift
-@@ -106,6 +106,27 @@ final class ControlsInEffectTests: XCTestCase {
-         XCTAssertEqual(searchFields(), 1, "also when the toolbar goes during a search")
+@@ -48,7 +48,8 @@ struct BookingStreamView: View {
+     @Environment(AppModel.self) private var model
+     @FocusState private var focused: Bool
+     #if os(macOS)
+-    @State private var bookingViewportWidth: CGFloat = .infinity
++    /// Width of the list including its scroll bar.
++    @State private var listWidth: CGFloat?
+     #endif
+     #if os(iOS)
+     /// The scope picker uses the short names only where the width is short (iPhone, a narrow iPad window).
+@@ -181,19 +182,17 @@ struct BookingStreamView: View {
+                     .frame(maxWidth: .infinity)
+                     #if os(macOS)
+                     .background(BookingScrollerInsets(stream: streamScrollView).accessibilityHidden(true))
+-                    .environment(\.compactBookingWidth, bookingViewportWidth - scrollerInset
++                    .environment(\.compactBookingWidth, (listWidth ?? .infinity) - scrollerInset
+                                  - (isNewBookings ? 2 * ViewLayout.streamRowInset : 0))
+-                    // One value, so the view re-runs only when a scroller comes or goes, not at every
+-                    // step of a resize or sidebar animation.
+-                    .onGeometryChange(for: CGFloat.self) { proxy in
+-                        proxy.bounds(of: .named(StreamDayTracker.space)).map { max(0, $0.width - proxy.size.width) } ?? 0
+-                    } action: { scrollerInset = $0 }
++                    .frame(width: scrollerInset > 0 ? listWidth.map { max(0, $0 - scrollerInset) } : nil)
++                    .frame(maxWidth: .infinity, alignment: .leading)
+                     #endif
+                 }
+                 .coordinateSpace(name: StreamDayTracker.space)
+                 #if os(macOS)
+-                .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width } action: { _, width in
+-                    bookingViewportWidth = width
++                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
++                .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
++                    scrollerInset = Self.scrollerWidth
+                 }
+                 #endif
+                 .onScrollPhaseChange { _, phase in scrollPhase = phase }
+@@ -401,9 +400,18 @@ struct BookingStreamView: View {
+         .padding(.trailing, scrollerInset)
      }
  
-+    /// With scroll bars that are always visible, one that hides when the list fits lets the window lay itself out
-+    /// forever (#4517). The test looks at the setting: the loop itself would hang the run.
-+    func testTheScrollBarOfTheBookingListNeverHides() throws {
-+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1360, height: 820), styleMask: [.titled],
+-    /// macOS: width a scroller takes from the scroll area; the pinned header
+-    /// (outside the ScrollView) gets the same trailing inset to stay aligned.
+-    @State private var scrollerInset: CGFloat = 0
++    /// macOS: room for a scroll bar that takes up width, kept free in the list and in the pinned header above it even
++    /// while the list is too short for one. If the width of the rows followed the bar, the layout could go back and
++    /// forth between both widths forever (#4517).
++    #if os(macOS)
++    @State private var scrollerInset = Self.scrollerWidth
++    private static var scrollerWidth: CGFloat {
++        guard NSScroller.preferredScrollerStyle == .legacy else { return 0 }
++        return NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
++    }
++    #else
++    private let scrollerInset: CGFloat = 0
++    #endif
+     #if os(macOS)
+     @State private var streamScrollView = StreamScrollView()
+     #endif
+@@ -425,7 +433,7 @@ struct BookingStreamView: View {
+ #if os(macOS)
+ /// Insets the native track in both scroller styles. SwiftUI's indicator margins
+ /// can leave the track flush against the header with “Scrollleisten anzeigen: Immer”.
+-private struct BookingScrollerInsets: NSViewRepresentable {
++struct BookingScrollerInsets: NSViewRepresentable {
+     let stream: StreamScrollView
+ 
+     func makeNSView(context: Context) -> Probe {
+@@ -2279,7 +2287,7 @@ private struct SelectionScroller: View {
+ #if os(macOS)
+ /// The booking stream's own scroll view, to tell its scrolling from the sidebar's (`BookingScrollerInsets` finds it).
+ @MainActor
+-private final class StreamScrollView {
++final class StreamScrollView {
+     weak var view: NSScrollView?
+ 
+     /// Whether a tenth of the expanded row (of the viewport, if the row is taller) is in view; false for a row not
+diff --git a/GiroCrabApp/Tests/GiroCrabUITests/BookingListScrollBarTests.swift b/GiroCrabApp/Tests/GiroCrabUITests/BookingListScrollBarTests.swift
+new file mode 100644
+index 000000000..87eb45947
+--- /dev/null
++++ b/GiroCrabApp/Tests/GiroCrabUITests/BookingListScrollBarTests.swift
+@@ -0,0 +1,49 @@
++// test: serial-defaults (sets the scroll bar style of its own process)
++#if os(macOS)
++import AppKit
++import SwiftUI
++import XCTest
++@testable import GiroCrabUI
++
++/// The booking list under scroll bars that are always visible and take up width.
++@MainActor
++final class BookingListScrollBarTests: XCTestCase {
++    /// If a short list is wider than a long one, the window can lay itself out forever (#4517). The test compares the
++    /// widths in a window high enough for the short list, because the loop itself would hang the run.
++    func testRowsKeepTheirWidthWhetherOrNotTheListNeedsAScrollBar() throws {
++        // only in this process, nothing is stored
++        let defaults = UserDefaults.standard, before = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
++        defaults.setVolatileDomain(before.merging(["AppleShowScrollBars": "Always"]) { $1 }, forName: UserDefaults.argumentDomain)
++        defer { defaults.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
++        XCTAssertEqual(NSScroller.preferredScrollerStyle, .legacy, "control: scroll bars take up width")
++
++        let model = AppModel(options: LaunchOptions(arguments: ["--demo-seed"], environment: [:]))
++        model.period = .all
++        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 1100), styleMask: [.titled],
 +                              backing: .buffered, defer: false)
 +        window.isReleasedWhenClosed = false
 +        window.contentView = NSHostingView(rootView: BookingStreamView().environment(model))
 +        defer { window.close() }
-+        func scrollViews(_ view: NSView) -> [NSScrollView] {
-+            (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
-+        }
-+        let root = try XCTUnwrap(window.contentView)
-+        for selection in [SidebarItem.allAccounts, .newBookings] {
-+            model.sidebarSelection = selection
-+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
-+            let list = try XCTUnwrap(scrollViews(root).max { $0.frame.height < $1.frame.height })
-+            XCTAssertGreaterThan(list.frame.width, 1000, "control: the list, not a part of it")
-+            XCTAssertFalse(list.autohidesScrollers, "\(selection)")
-+        }
-+    }
 +
-     func testSimpleViewOffersOnlyEffectiveFiltersInNewBookings() {
-         let all = BookingHeaderLayout.Item.allCases
-         model.sidebarSelection = .newBookings
++        func rows() throws -> (width: CGFloat, needScrolling: Bool) {
++            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
++            func lists(_ view: NSView) -> [NSScrollView] {
++                (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(lists)
++            }
++            func marker(_ view: NSView) -> NSView? {
++                view is BookingScrollerInsets.Probe ? view : view.subviews.lazy.compactMap(marker).first
++            }
++            let list = try XCTUnwrap(lists(XCTUnwrap(window.contentView)).max { $0.frame.height < $1.frame.height })
++            let content = try XCTUnwrap(list.documentView)
++            return (try XCTUnwrap(marker(content)).frame.width, content.frame.height > list.contentView.bounds.height)
++        }
++        let long = try rows()
++        XCTAssertTrue(long.needScrolling, "control: a long list")
++        model.searchText = "Netflix"
++        let short = try rows()
++        XCTAssertFalse(short.needScrolling, "control: a list that fits")
++        XCTAssertEqual(short.width, long.width)
++        XCTAssertLessThan(long.width, 1000, "room for the scroll bar")
++    }
++}
++#endif
