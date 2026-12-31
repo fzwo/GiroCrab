@@ -1,19 +1,23 @@
 #!/bin/bash
-# Diagnosis only: each XCTest class in its own process as in swift-test-split.sh; samples a process that hangs.
-cd "$(dirname "$0")/../GiroCrabApp" || exit 1
-export O=$RUNNER_TEMP/hang; mkdir -p "$O"
-BUNDLE=$(find "$(swift build --show-bin-path)/" -maxdepth 1 -name '*.xctest'); XCTEST=$(xcrun --find xctest); export BUNDLE XCTEST SWIFT_TESTING_ENABLED=0
-serial=$(grep -rl '^// test: serial-defaults' Tests | xargs grep -hoE 'class [A-Za-z0-9_]+ *: *XCTestCase' | sed -E 's/class ([A-Za-z0-9_]+).*/\1/' | sort -u | paste -sd'|' -)
-swift test list --skip-build | grep / | grep -v ')$' | cut -d/ -f1 | sort -u | grep -vE "\.($serial)$" > "$O/units"
-cat > "$O/one.sh" <<'X'
-#!/bin/bash
-u=${1%%#*}; r=${1##*#}; l=$O/$u.$r.log
-"$XCTEST" -XCTest "$u" "$BUNDLE" > "$l" 2>&1 & p=$!
-for i in $(seq 1 240); do kill -0 $p 2>/dev/null || break; sleep 1; done
-if kill -0 $p 2>/dev/null; then
-  echo "HANG $u round $r after ${i}s"; tail -3 "$l"
-  sample $p 3 -file "$O/$u.$r.sample" > /dev/null 2>&1; sed -n 1,140p "$O/$u.$r.sample"; kill -9 $p
-fi
-X
-chmod +x "$O/one.sh"; end=$(($(date +%s) + 2100)); r=0
-while [ "$(date +%s)" -lt $end ]; do r=$((r + 1)); sed "s/$/#$r/" "$O/units" | xargs -P "$(sysctl -n hw.ncpu)" -I{} "$O/one.sh" {}; echo "round $r done $(date +%T)"; done
+# Diagnosis only: repeats the parallel phase of swift-test-split.sh unchanged; a watcher samples and
+# ends a test process that runs longer than LIMIT seconds. Usage: diag-hang.sh <seconds> [swift args]
+cd "$(dirname "$0")/.." || exit 1
+total=$1; shift; LIMIT=${LIMIT:-240}; O=${O:-${RUNNER_TEMP:-/tmp}/hang}; mkdir -p "$O"
+awk '{print} /^echo "Parallel phase/{print "exit $status"}' scripts/swift-test-split.sh > scripts/diag-split.sh; chmod +x scripts/diag-split.sh
+bundle=$(cd GiroCrabApp && find "$(swift build --show-bin-path "$@")/" -maxdepth 1 -name '*.xctest')
+watch() {
+  while sleep 10; do
+    ps -axo pid=,etime=,command= | grep -F -- "$bundle" | grep -E -- '-XCTest GiroCrabUITests\.[A-Za-z0-9_/]+ ' | grep -v grep | while read -r pid et cmd; do
+      s=$(awk -F'[:-]' '{t=0; for(i=1;i<=NF;i++) t=t*60+$i; print t}' <<<"$et"); [ "$s" -gt "$LIMIT" ] || continue
+      c=$(sed -E 's/.*-XCTest ([^ ]+) .*/\1/' <<<"$cmd"); f="$O/${c//\//.}.$pid.sample"
+      echo "HANG $c pid $pid after ${s}s"; sample "$pid" 3 -file "$f" > /dev/null 2>&1; sed -n 1,160p "$f"
+      tail -n 4 "${TMPDIR:-/tmp}"/girocrab-swift-tests.*/logs/"${c//\//.}".log; kill -9 "$pid"
+    done
+  done
+}
+watch & w=$!; trap 'kill $w' EXIT
+end=$(($(date +%s) + total)); r=0
+while [ "$(date +%s)" -lt $end ]; do
+  r=$((r + 1)); scripts/diag-split.sh "$@" > "$O/run$r.txt" 2>&1; st=$?
+  echo "round $r status $st $(date +%T) $(grep -E '^Parallel phase|^error: failed' "$O/run$r.txt" | cut -c1-200 | paste -sd' ' -)"
+done

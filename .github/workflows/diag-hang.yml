@@ -22,4 +22,4 @@ jobs:
       - run: rustup toolchain install
       - run: ./build-xcframework.sh --macos-only
       - run: cd GiroCrabApp && swift build --build-tests
-      - run: tools/diag-hang.sh
+      - run: tools/diag-hang.sh 2100
