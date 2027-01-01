@@ -11,8 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [main, fix]
-        n: [1, 2]
+        v: [reveal-tests]
+        n: [1, 2, 3]
+        include:
+          - { v: fix-tests, n: 1 }
     env:
       CARGO_PROFILE_RELEASE_LTO: 'off'
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
@@ -28,4 +30,5 @@ jobs:
       - run: ./build-xcframework.sh --macos-only
       - run: cd GiroCrabApp && swift build --build-tests
       - run: tools/diag-one.sh BookingListScrollTests/testCompactSelectionReturnsAfterResizeInWindowHeight 480 3
-      - run: tools/diag-one.sh BookingListScrollTests 900 1
+      - run: tools/diag-one.sh BookingListScrollTests 1500 1
+      - run: tools/diag-one.sh BookingListScrollTests/testCompactSelectionReturnsAfterResizeWithScrollBarsThatTakeUpWidth 150 1

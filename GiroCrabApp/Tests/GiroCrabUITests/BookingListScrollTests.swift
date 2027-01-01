@@ -278,12 +278,6 @@ final class BookingListScrollTests: XCTestCase {
         try await scrollSettles()
         model.moveSelection(-1)
         try await scrollSettles()
-        let early = visibleIDs.contains(picked), y0 = try offset(), l0 = try list()
-        let w0 = l0.contentView.bounds.width, h0 = l0.documentView?.frame.height ?? 0
-        var ms = 0
-        while ms < 2000 { try await Task.sleep(for: .milliseconds(50)); ms += 50; if visibleIDs.contains(picked) { break } }
-        let l1 = try list()
-        print("PROBE lh", layoutHeight ?? 0, "early", early, "later", visibleIDs.contains(picked), "after", ms, "y", y0, "->", try offset(), "w", w0, "->", l1.contentView.bounds.width, "doc", h0, "->", l1.documentView?.frame.height ?? 0, "clip", l1.contentView.bounds.height, "style", NSScroller.preferredScrollerStyle.rawValue)
         XCTAssertEqual(model.selectedBookingID, picked)
         XCTAssertTrue(visibleIDs.contains(picked), "layout height \(layoutHeight ?? 0), content \(window.contentView?.frame.height ?? 0)")
     }
