@@ -11,8 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [reveal-tests]
-        n: [1, 2, 3, 4]
+        v: [BookingListScrollTests, BookingListScrollTests/testCompactSelectionReturnsAfterResizeInWindowHeight, ControlsInEffectTests, BookingListScrollBarTests]
     env:
       CARGO_PROFILE_RELEASE_LTO: 'off'
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
@@ -20,11 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: matrix.v != 'main'
-        run: for p in $(echo ${{ matrix.v }} | tr - ' '); do git apply tools/diag-$p.patch; done; git diff --stat
-      - if: matrix.v == 'overlay'
-        run: rm GiroCrabApp/Tests/GiroCrabUITests/ToolbarSearchRowTests.swift
       - run: rustup toolchain install
       - run: ./build-xcframework.sh --macos-only
       - run: cd GiroCrabApp && swift build --build-tests
-      - run: tools/diag-one.sh BookingListScrollTests/testCompactSelectionReturnsAfterResizeInWindowHeight 2400 3
+      - run: tools/diag-one.sh ${{ matrix.v }} 2400 3

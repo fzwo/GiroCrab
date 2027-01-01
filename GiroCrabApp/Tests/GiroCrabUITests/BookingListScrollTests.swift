@@ -261,8 +261,20 @@ final class BookingListScrollTests: XCTestCase {
         try await checkCompactSelectionAfterResize(layoutHeight: nil)
     }
 
-    private func checkCompactSelectionAfterResize(layoutHeight: CGFloat?) async throws {
-        window.setContentSize(NSSize(width: 1240, height: 850))
+    /// The rows still in view after the resize kept their old place, and the list stopped at other ones (#4517).
+    /// One width and three heights at which it did.
+    func testCompactSelectionReturnsAfterResizeWithScrollBarsThatTakeUpWidth() async throws {
+        let restoreStyle = try alwaysShowScrollBars()
+        defer { restoreStyle() }
+        for height in [580, 600, 610] as [CGFloat] {
+            visibleIDs = []
+            try await checkCompactSelectionAfterResize(layoutHeight: nil, windowHeight: height, newWidth: 1340)
+        }
+    }
+
+    private func checkCompactSelectionAfterResize(layoutHeight: CGFloat?, windowHeight: CGFloat = 850,
+                                                  newWidth: CGFloat = 1440) async throws {
+        window.setContentSize(NSSize(width: 1240, height: windowHeight))
         try await openStream(arguments: ["--view", "neu", "--pick", "REWE"], density: .compact, textSize: .larger,
                              layoutHeight: layoutHeight)
         let picked = try XCTUnwrap(model.selectedBookingID)
@@ -274,9 +286,10 @@ final class BookingListScrollTests: XCTestCase {
         let next = try XCTUnwrap(model.selectedBookingID)
         XCTAssertNotEqual(next, picked)
         XCTAssertTrue(visibleIDs.contains(next))
-        window.setContentSize(NSSize(width: 1440, height: 850))
+        window.setContentSize(NSSize(width: newWidth, height: windowHeight))
         try await scrollSettles()
         model.moveSelection(-1)
+        _ = try await pathDuringAllTries() // on a busy runner the list can stand still for 300 ms between two tries
         try await scrollSettles()
         XCTAssertEqual(model.selectedBookingID, picked)
         XCTAssertTrue(visibleIDs.contains(picked), "layout height \(layoutHeight ?? 0), content \(window.contentView?.frame.height ?? 0)")
