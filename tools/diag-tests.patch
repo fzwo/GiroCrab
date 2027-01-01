@@ -61,27 +61,10 @@ index 000000000..137952170
 +}
 +#endif
 diff --git a/GiroCrabApp/Tests/GiroCrabUITests/BookingListScrollTests.swift b/GiroCrabApp/Tests/GiroCrabUITests/BookingListScrollTests.swift
-index 9bc729504..f9ce05434 100644
+index 9bc729504..0aa779342 100644
 --- a/GiroCrabApp/Tests/GiroCrabUITests/BookingListScrollTests.swift
 +++ b/GiroCrabApp/Tests/GiroCrabUITests/BookingListScrollTests.swift
-@@ -134,7 +134,15 @@ final class BookingListScrollTests: XCTestCase {
-     }
- 
-     // Polling uses findList() because XCTUnwrap records a failure even inside try?.
--    private func list() throws -> NSScrollView { try XCTUnwrap(findList()) }
-+    private var step = "start", began = Date()
-+    private func list() throws -> NSScrollView {
-+        if findList() == nil {
-+            func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
-+            let lists = all(window.contentView!).compactMap { $0 as? NSScrollView }.map { "\(Int($0.frame.width))x\(Int($0.contentView.bounds.height)) y \(Int($0.contentView.bounds.minY)) doc \(Int($0.documentView?.frame.height ?? -1))" }
-+            print("PROBE nil at \(step) after \(Date().timeIntervalSince(began)) loading \(model.isLoadingSelection) settled \(model.selectionSettled) rows \(model.visibleBookings.count) lists \(lists)")
-+        }
-+        return try XCTUnwrap(findList())
-+    }
- 
-     private func offset() throws -> CGFloat { try list().contentView.bounds.minY }
- 
-@@ -261,21 +269,37 @@ final class BookingListScrollTests: XCTestCase {
+@@ -261,8 +261,20 @@ final class BookingListScrollTests: XCTestCase {
          try await checkCompactSelectionAfterResize(layoutHeight: nil)
      }
  
@@ -103,22 +86,31 @@ index 9bc729504..f9ce05434 100644
 +        window.setContentSize(NSSize(width: 1240, height: windowHeight))
          try await openStream(arguments: ["--view", "neu", "--pick", "REWE"], density: .compact, textSize: .larger,
                               layoutHeight: layoutHeight)
-+        step = "opened"; began = Date()
          let picked = try XCTUnwrap(model.selectedBookingID)
-         model.moveSelection(0)
-         try await wait(for: "expanded booking") { self.visibleIDs.contains(picked) }
-         try await scrollSettles()
-+        step = "down"; began = Date()
-         model.moveSelection(1)
-         try await scrollSettles()
+@@ -274,10 +286,24 @@ final class BookingListScrollTests: XCTestCase {
          let next = try XCTUnwrap(model.selectedBookingID)
          XCTAssertNotEqual(next, picked)
          XCTAssertTrue(visibleIDs.contains(next))
 -        window.setContentSize(NSSize(width: 1440, height: 850))
-+        step = "resize"; began = Date()
 +        window.setContentSize(NSSize(width: newWidth, height: windowHeight))
          try await scrollSettles()
-+        step = "up"; began = Date()
          model.moveSelection(-1)
-         try await scrollSettles()
+-        try await scrollSettles()
++        let upPath = try await scrollSettles()
++        if !visibleIDs.contains(picked) {
++            func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
++            func state() -> String {
++                guard let l = findList() else { return "no list" }
++                let m = all(l.contentView).filter { String(describing: type(of: $0)) == "Marker" }.map { m -> String in
++                    let r = l.contentView.convert(m.bounds, from: m)
++                    return "\(Int(r.minY))+\(Int(r.height)) hidden \(m.isHiddenOrHasHiddenAncestor)"
++                }
++                let rows = model.visibleBookings
++                return "y \(Int(l.contentView.bounds.minY))+\(Int(l.contentView.bounds.height)) doc \(Int(l.documentView!.frame.height)) marker \(m) seen \(rows.indices.filter { visibleIDs.contains(rows[$0].id) }) picked \(rows.firstIndex { $0.id == picked } ?? -1)"
++            }
++            let now = state(); try await Task.sleep(for: .seconds(2))
++            print("PROBE path \(upPath) now \(now) later \(state())")
++        }
          XCTAssertEqual(model.selectedBookingID, picked)
+         XCTAssertTrue(visibleIDs.contains(picked), "layout height \(layoutHeight ?? 0), content \(window.contentView?.frame.height ?? 0)")
+     }
