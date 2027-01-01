@@ -35,22 +35,23 @@ final class WealthCardRowsTests: XCTestCase {
     /// The row grounds of each list from top to bottom along one column, and how many lines part two of them.
     private func lists(_ page: DrawnPage, x: Int, _ look: Look) -> (rows: [[Ground]], lines: Int) {
         let canvas = look.appearance == .aqua ? Theme.canvasSpec.light : Theme.canvasSpec.dark
-        var cards: [[Ground]] = [[]], lines = 0, run = 0, last: Ground?, gap = 0
+        var cards: [(rows: [Ground], lines: Int)] = [([], 0)], run = 0, last: Ground?, gap = 0
         for y in 0..<page.height {
             let ground: Ground? = page.has(look.card, x, y) ? .plain : page.has(look.tint, x, y) ? .tint : nil
             if page.has(canvas, x, y) {
-                cards.append([]); (run, last, gap) = (0, nil, 0)
+                cards.append(([], 0)); (run, last, gap) = (0, nil, 0)
             } else if let ground {
-                if let last, last != ground, (1...2).contains(gap) { lines += 1 }
+                if let last, last != ground, (1...2).contains(gap) { cards[cards.count - 1].lines += 1 }
                 run = ground == last ? run + 1 : 1
                 // not the card's rounded corner
-                if run == 12, cards[cards.count - 1].last != ground { cards[cards.count - 1].append(ground) }
+                if run == 12, cards[cards.count - 1].rows.last != ground { cards[cards.count - 1].rows.append(ground) }
                 (last, gap) = (ground, 0)
             } else {
                 gap += 1
             }
         }
-        return (cards.filter { $0.count > 1 }, lines)
+        let lists = cards.filter { $0.rows.count > 1 }
+        return (lists.map(\.rows), lists.reduce(0) { $0 + $1.lines })
     }
 
     private func striped(_ count: Int) -> [Ground] { (0..<count).map { $0 % 2 == 1 ? .tint : .plain } }
@@ -100,24 +101,27 @@ final class WealthCardRowsTests: XCTestCase {
         return (summary, Dictionary(uniqueKeysWithValues: assets))
     }
 
-    /// The whole width of the card is the row: a click right beside its edge opens the account.
+    /// The whole width of the card is the row: a click right beside its edge opens the account, like one in its middle.
     func testClickAtTheCardsEdgeOpensTheAccount() async throws {
         let model = demo(.cash)
-        let accounts = WealthSummary(accounts: model.allAccounts).cash.sorted { abs($0.balanceCents) > abs($1.balanceCents) }
+        let second = WealthSummary(accounts: model.allAccounts).cash.sorted { abs($0.balanceCents) > abs($1.balanceCents) }[1]
         let look = looks[0], page = try page(model, look, .account)
         defer { page.close() }
-        for x in [inside, page.width - 1 - inside] {
-            let y = try await page.wait { page in
-                (0..<page.height - 12).first { y in (y...y + 12).allSatisfy { page.has(look.tint, x, $0) } }
-            }
+        page.window.alphaValue = 0 // on screen for the clicks, but not to be seen
+        page.window.orderFront(nil)
+        let middle = page.width / 2
+        let y = try await page.wait { page in
+            (0..<page.height - 20).first { y in (y...y + 20).allSatisfy { page.has(look.tint, middle, $0) } }
+        }
+        for x in [middle, inside, page.width - 1 - inside] {
             model.sidebarSelection = .wealth
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 page.window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
-                    with: type, location: NSPoint(x: x, y: page.height - y - 6), modifierFlags: [], timestamp: 0,
+                    with: type, location: NSPoint(x: x, y: page.height - y - 10), modifierFlags: [], timestamp: 0,
                     windowNumber: page.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
             }
-            try await Task.sleep(for: .milliseconds(200))
-            XCTAssertEqual(model.sidebarSelection, .account(accounts[1].id))
+            for _ in 0..<100 where model.sidebarSelection == .wealth { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(model.sidebarSelection, .account(second.id), "\(x)")
         }
     }
 }
