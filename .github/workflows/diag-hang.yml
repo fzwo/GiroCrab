@@ -27,5 +27,5 @@ jobs:
       - run: rustup toolchain install
       - run: ./build-xcframework.sh --macos-only
       - run: cd GiroCrabApp && swift build --build-tests
-      - run: tools/diag-one.sh BookingListScrollTests/testCompactSelectionReturnsAfterResizeInWindowHeight 900 1
-      - run: tools/diag-one.sh BookingListScrollTests/testCompactSelectionReturnsAfterResizeInWindowHeight 600 3
+      - run: tools/diag-one.sh BookingListScrollTests/testCompactSelectionReturnsAfterResizeInWindowHeight 480 3
+      - run: tools/diag-one.sh BookingListScrollTests 900 1

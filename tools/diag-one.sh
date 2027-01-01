@@ -11,7 +11,7 @@ loop() {
     if kill -0 $p 2>/dev/null; then
       h=$((h + 1)); echo "HANG: $(grep started "$l" | tail -1)"; [ $h = 1 ] && { sample $p 5 -file "$l.s" > /dev/null 2>&1; echo "SAMPLE"; grep -oE "[A-Za-z].*\\(in (GiroCrabAppPackageTests|SwiftUI|AppKit)\\)" "$l.s" | grep -vE "deduplicated_symbol|XCT|NSPerformVisually|_layoutSubtree" | sort | uniq -c | sort -rn | grep -E "GiroCrabAppPackageTests" | head -70; echo "SAMPLE-APPKIT"; grep -oE "[-+]?\\[?[A-Za-z_].*\\(in (SwiftUI|AppKit)\\)" "$l.s" | grep -vE "deduplicated_symbol|NSPerformVisually|_layoutSubtree" | sort | uniq -c | sort -rn | head -70; echo "SAMPLE-END"; }
       kill -9 $p; wait $p 2>/dev/null
-    else wait $p || { f=$((f + 1)); grep -m1 ' error: ' "$l"; }; fi
+    else wait $p || { f=$((f + 1)); grep -m1 ' error: ' "$l"; }; fi; grep PROBE "$l"
   done
   echo "RESULT worker $1: runs $n hangs $h failures $f"
 }
