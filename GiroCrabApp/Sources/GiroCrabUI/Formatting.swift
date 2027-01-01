@@ -141,6 +141,8 @@ enum Theme {
     static let rowAlternate = SurfaceToken(\.rowAlternate)
     /// Chips, table heads and plates on a `card`. Not `rowAlternate`: in dark mode that is as light as the card.
     static let cardPlate = SurfaceToken(\.cardPlate)
+    /// Every second row of a list in a `card`; the others show the card.
+    static let cardRowAlternate = SurfaceToken(\.cardRowAlternate)
     static let dayBand = SurfaceToken(\.dayBand)
     static let sidebar = SurfaceToken(\.sidebar)
     static let inspectorBackground = SurfaceToken(\.inspectorBackground)
@@ -188,6 +190,8 @@ struct SurfacePalette {
     let row, rowAlternate, cardPlate, dayBand, sidebar, inspectorBackground: ThemeShade
     /// Accent swatch in the mobile colour preview. Mac selections use `ListSelectionPalette`.
     let rowSelection: ThemeShade
+    /// In dark mode `rowAlternate` is as light as the card: there the darker `row` stands out from it.
+    var cardRowAlternate: ThemeShade { ThemeShade(light: rowAlternate.light, dark: row.dark) }
 
     /// Surfaces text is drawn on, for the contrast audit.
     var textSurfaces: [(name: String, shade: ThemeShade)] {
@@ -210,13 +214,19 @@ struct SurfaceToken: ShapeStyle {
 /// „Kontrast erhöhen“ adds a line between the rows; it lies over the row and moves nothing.
 struct TableRowGround: ViewModifier {
     let index: Int
-    var cornerRadius: CGFloat = 0
+    /// In a card (`RowsCard`) the plain rows have the card's ground.
+    var inCard = false
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         content
-            .background(index % 2 == 1 ? Theme.rowAlternate : Theme.row,
-                        in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .background {
+                if index % 2 == 1 {
+                    Rectangle().fill(inCard ? Theme.cardRowAlternate : Theme.rowAlternate)
+                } else if !inCard {
+                    Rectangle().fill(Theme.row)
+                }
+            }
             .overlay(alignment: .top) { if index > 0 && contrast == .increased { Divider().allowsHitTesting(false) } }
     }
 }
@@ -259,6 +269,33 @@ struct CardBackground: ViewModifier {
 
 extension View {
     func card(padding: CGFloat = 16, vertical: CGFloat? = nil) -> some View { modifier(CardBackground(padding: padding, vertical: vertical)) }
+}
+
+/// A card that ends in a list: the rows (`cardRow`) reach the card's edges and are clipped by its corners, their
+/// content starts and ends where the head does.
+struct RowsCard<Head: View, Rows: View>: View {
+    @ViewBuilder let head: () -> Head
+    @ViewBuilder let rows: () -> Rows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8, content: head)
+                .padding([.horizontal, .top], ViewLayout.rowsCardInset).padding(.bottom, 8)
+            VStack(spacing: 0, content: rows)
+        }
+        .card(padding: 0)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+extension View {
+    /// Row `index` of a `RowsCard`, ground and click area from edge to edge.
+    func cardRow(_ index: Int) -> some View {
+        frame(maxWidth: .infinity)
+            .padding(.horizontal, ViewLayout.rowsCardInset).padding(.vertical, 7)
+            .modifier(TableRowGround(index: index, inCard: true))
+            .contentShape(Rectangle())
+    }
 }
 
 /// Flat section of the main columns (overview, KPI bar, analyses, stream and

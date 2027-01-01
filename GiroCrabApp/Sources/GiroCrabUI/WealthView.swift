@@ -1552,7 +1552,7 @@ struct WealthView: View {
                           unknownAccountIds: Set<Int64> = [], tint: Color, showsTotal: Bool = true) -> some View {
         if !accounts.isEmpty || !missingAccounts.isEmpty {
             let hasKnownTotal = accounts.contains { !unknownAccountIds.contains($0.id) }
-            VStack(alignment: .leading, spacing: 8) {
+            RowsCard {
                 HStack {
                     title.appFont(.headline)
                     Spacer()
@@ -1564,7 +1564,7 @@ struct WealthView: View {
                     }
                 }
                 Divider()
-                VStack(spacing: 0) {
+            } rows: {
                 ForEach(Array(accounts.sorted { abs($0.balanceCents) > abs($1.balanceCents) }.enumerated()), id: \.element.id) { i, a in
                     Button { model.interactiveSidebarSelection = .account(a.id) } label: {
                         HStack {
@@ -1591,30 +1591,24 @@ struct WealthView: View {
                             Image(systemName: "chevron.right").appFont(.caption, weight: .semibold)
                                 .foregroundStyle(Theme.tertiary)
                         }
-                        .padding(.vertical, 5).padding(.horizontal, 6)
-                        .modifier(TableRowGround(index: i, cornerRadius: 6))
-                        .contentShape(Rectangle())
+                        .cardRow(i)
                     }
                     .buttonStyle(.plain)
                 }
-                }
-                if !missingAccounts.isEmpty {
-                    if !accounts.isEmpty { Divider() }
-                    ForEach(missingAccounts, id: \.id) { a in
-                        HStack {
-                            Image(systemName: a.sfSymbol).foregroundStyle(Theme.tertiary).frame(width: 20)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(a.name).sensitive().foregroundStyle(Theme.secondary).lineLimit(2)
-                                Text("Keine historischen Daten")
-                                    .appFont(.caption2).foregroundStyle(Theme.warning)
-                            }
-                            Spacer()
-                            Text("–").foregroundStyle(Theme.tertiary)
+                ForEach(Array(missingAccounts.enumerated()), id: \.element.id) { i, a in
+                    HStack {
+                        Image(systemName: a.sfSymbol).foregroundStyle(Theme.tertiary).frame(width: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(a.name).sensitive().foregroundStyle(Theme.secondary).lineLimit(2)
+                            Text("Keine historischen Daten")
+                                .appFont(.caption2).foregroundStyle(Theme.warning)
                         }
+                        Spacer()
+                        Text("–").foregroundStyle(Theme.tertiary)
                     }
+                    .cardRow(accounts.count + i)
                 }
             }
-            .card(padding: 18)
         }
     }
 
@@ -1622,7 +1616,7 @@ struct WealthView: View {
     private func positionsCard(total: Int64, positions: [WealthPosition]) -> some View {
         let shown = positions
         if !shown.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            RowsCard {
                 Text("Positionen aller Depots").appFont(.headline)
                 let day = shown.compactMap(\.dayChangeCents)
                 let gain = shown.compactMap(\.gainCents)
@@ -1639,7 +1633,8 @@ struct WealthView: View {
                     }
                 }
                 Divider()
-                ForEach(shown) { p in
+            } rows: {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, p in
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(p.name).sensitive(.labels).lineLimit(1)
@@ -1666,9 +1661,9 @@ struct WealthView: View {
                             }
                         }
                     }
+                    .cardRow(i)
                 }
             }
-            .card(padding: 18)
         }
     }
 
@@ -1932,48 +1927,48 @@ struct WealthView: View {
                     .appFont(.caption).foregroundStyle(Theme.secondary)
             }
             ForEach(groups(classRows), id: \.group) { group, rows in
-                Group {
-                    VStack(alignment: .leading, spacing: 10) {
+                RowsCard {
+                    HStack {
+                        Text(group.title).appFont(.headline)
+                        Spacer()
+                        classTotal(rows)
+                    }
+                    Divider()
+                    // every open position in one pass: the sheet steps through them
+                    let open = ClassificationEditRequest(entries: group.unclassified ? rows.map { .init(name: $0.name, classification: $0.classification, currency: $0.currency) } : [])
+                    if !open.entries.isEmpty {
                         HStack {
-                            Text(group.title).appFont(.headline)
+                            Text(open.entries.count == 1
+                                 ? String(localized: "1 Position noch nicht zugeordnet")
+                                 : String(localized: "\(open.entries.count) Positionen noch nicht zugeordnet"))
+                                .foregroundStyle(Theme.secondary)
                             Spacer()
-                            classTotal(rows)
-                        }
-                        Divider()
-                        // every open position in one pass: the sheet steps through them
-                        let open = ClassificationEditRequest(entries: group.unclassified ? rows.map { .init(name: $0.name, classification: $0.classification, currency: $0.currency) } : [])
-                        if !open.entries.isEmpty {
-                            HStack {
-                                Text(open.entries.count == 1
-                                     ? String(localized: "1 Position noch nicht zugeordnet")
-                                     : String(localized: "\(open.entries.count) Positionen noch nicht zugeordnet"))
-                                    .foregroundStyle(Theme.secondary)
-                                Spacer()
-                                Button("Jetzt zuordnen") { editingClassification = open }
-                                    .buttonStyle(.borderless).foregroundStyle(Theme.accent)
-                            }.appFont(.caption)
-                        }
-                        ForEach(rows) { row in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(row.name).sensitive(row.scope == .tangibles ? .personal : .labels).lineLimit(1)
-                                    Text(row.subtitle(by: grouping))
-                                        .appFont(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
-                                        .help(row.classification.sourceDescription)
-                                        .sensitive()
-                                }
-                                Spacer()
-                                Text(row.valueKnown ? Money.format(row.cents) : "–").sensitive(.amounts).monospacedDigit()
-                                    .help(row.valueKnown ? "" : String(localized: "Keine historischen Daten"))
-                                if row.classification.securityKey != nil {
-                                    Button { editingClassification = ClassificationEditRequest(name: row.name, classification: row.classification, currency: row.currency) } label: {
-                                        Image(systemName: "pencil")
-                                    }.buttonStyle(.borderless).help("Stammdaten bearbeiten")
-                                        .accessibilityLabel("Stammdaten bearbeiten")
-                                }
+                            Button("Jetzt zuordnen") { editingClassification = open }
+                                .buttonStyle(.borderless).foregroundStyle(Theme.accent)
+                        }.appFont(.caption)
+                    }
+                } rows: {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.name).sensitive(row.scope == .tangibles ? .personal : .labels).lineLimit(1)
+                                Text(row.subtitle(by: grouping))
+                                    .appFont(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
+                                    .help(row.classification.sourceDescription)
+                                    .sensitive()
+                            }
+                            Spacer()
+                            Text(row.valueKnown ? Money.format(row.cents) : "–").sensitive(.amounts).monospacedDigit()
+                                .help(row.valueKnown ? "" : String(localized: "Keine historischen Daten"))
+                            if row.classification.securityKey != nil {
+                                Button { editingClassification = ClassificationEditRequest(name: row.name, classification: row.classification, currency: row.currency) } label: {
+                                    Image(systemName: "pencil")
+                                }.buttonStyle(.borderless).help("Stammdaten bearbeiten")
+                                    .accessibilityLabel("Stammdaten bearbeiten")
                             }
                         }
-                    }.card(padding: 18)
+                        .cardRow(i)
+                    }
                 }
             }
         }

@@ -97,9 +97,14 @@ anhand der verfügbaren Breite zwischen breitem und kompaktem Layout – nicht a
 der von `Vermögen` (`ViewLayout.controlInset`): Auf dem Mac beginnen Karten und Tabellen dort, wo der Text des Kopfs beginnt.
 
 **Kopf (macOS):** Name, Wert und eine Zusatzzeile stehen auf dem Kopfband (`docs/KOPFBAND_UI.md`). Untertitel, Hinweise, Wertverlauf,
-Zeitraum, Kennzahlen und Zusammensetzung liegen darunter auf dem neutralen Seitengrund. Ohne Wertverlauf wandert die Zeitraumwahl in die Fußzeile des Kopfs. Der Farbstil (Schiefer oder Graphit, jeweils Akzent oder Dezent) unter Einstellungen › Darstellung färbt das Band. Darunter folgt der graue Fenstergrund (`Theme.systemBackground`) mit der Tabelle. Tabellenzeilen (Positionen, verkaufte Positionen, Aktivitäten, Depotliste in `Vermögen › Wertpapiere`)
+Zeitraum, Kennzahlen und Zusammensetzung liegen darunter auf dem neutralen Seitengrund. Ohne Wertverlauf wandert die Zeitraumwahl in die Fußzeile des Kopfs. Der Farbstil (Schiefer oder Graphit, jeweils Akzent oder Dezent) unter Einstellungen › Darstellung färbt das Band. Darunter folgt der graue Fenstergrund (`Theme.systemBackground`) mit der Tabelle. Tabellenzeilen (Positionen, verkaufte Positionen, Aktivitäten)
 wechseln zwischen `Theme.row` und `Theme.rowAlternate`, mit „Kontrast erhöhen“ trennt sie auch eine Linie (`TableRowGround`); Spaltenkopf und Summenzeile liegen im Tagesband
 (`Theme.dayBand`). iPhone/iPad: kein Kopfband, die Zeilenfarben gelten.
+
+**Listen in den Karten von `Vermögen`** (Konten, „Positionen aller Depots“, Anlageklassen; `RowsCard` mit `cardRow`, alle Plattformen):
+Die erste Zeile hat die Fläche der Karte, jede zweite ist getönt (`Theme.cardRowAlternate`: im Hellmodus wie `rowAlternate`, im
+Dunkelmodus dunkler als die Karte). Tönung und Klickfläche reichen bis an den Kartenrand, Text und Beträge stehen auf der Linie des
+Kartenkopfs. Linien gibt es nur mit „Kontrast erhöhen“. „Erträge und Kosten“ ist eine Aufstellung ohne Tönung.
 
 ## Rechenlogik (rein, getestet)
 
