@@ -595,6 +595,7 @@ fn a_neutral_booking_in_two_periods_counts_once_over_all() {
     };
     let (january, mid) = (("2026-01-01", "2026-01-31"), ("2026-01-05", "2026-01-15"));
     assert_eq!(counts(&[january, mid]), (vec![2, 1], 2));
+    assert_eq!(counts(&[mid, january]), (vec![1, 2], 2)); // one only in the later period
     assert_eq!(counts(&[mid, mid]), (vec![1, 1], 1));
     assert_eq!(counts(&[("2026-02-01", "2026-02-28")]), (vec![0], 0));
     assert_eq!(counts(&[]), (vec![], 0));
