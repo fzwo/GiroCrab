@@ -138,7 +138,7 @@ final class DirectDebitTests: XCTestCase {
         return id
     }
 
-    /// „Aus der Seitenleiste ausblenden“ on the page without mandates: the page stays and then offers the way back.
+    /// The check mark „In der Seitenleiste anzeigen“ on the page without mandates: the page stays, and it brings the row back.
     func testEmptyPageHidesItsSidebarRowAndBringsItBack() throws {
         assistive(true)
         defer { assistive(false); AppDefaults.store.removeObject(forKey: SidebarPart.hiddenKey) }
@@ -165,8 +165,8 @@ final class DirectDebitTests: XCTestCase {
         model.mandateAccountID = try secondDebitAccount()
         wait { model.mandates.isEmpty && find("Keine Mandate", in: host) != nil }
         XCTAssertNotNil(find("Keine Mandate", in: host))
-        XCTAssertNil(find("Aus der Seitenleiste ausblenden", in: host), "another account has mandates")
-        XCTAssertNil(find("Wieder einblenden: „Ansicht anpassen“ › „Seitenleiste“", in: host), "no button, no line")
+        XCTAssertNil(find("In der Seitenleiste anzeigen", in: host), "another account has mandates")
+        XCTAssertNil(find("Wieder einblenden: „Ansicht anpassen“ › „Seitenleiste“", in: host), "no check mark, no line")
         for mandate in try vault.listMandates(accountId: nil) { try vault.deleteMandate(id: mandate.id) }
         model.mandatesVersion += 1
         wait { model.noMandatesVersion == model.mandatesVersion }
@@ -176,15 +176,13 @@ final class DirectDebitTests: XCTestCase {
             wait { find(text, in: host) != nil }
             return try XCTUnwrap(XCTUnwrap(find(text, in: host), text).value(forKey: "accessibilityFrame") as? NSValue).rectValue
         }
-        let (button, line) = (try place("Aus der Seitenleiste ausblenden"), try place(hint))
+        let (check, line) = (try place("In der Seitenleiste anzeigen"), try place(hint))
         XCTAssertGreaterThan(line.width, 0)
-        try press("Aus der Seitenleiste ausblenden")
+        try press("In der Seitenleiste anzeigen")
         XCTAssertFalse(model.showsInSidebar(.directDebits))
         XCTAssertTrue(model.showsInSidebar(.payments))
         XCTAssertEqual(model.mainColumn, .directDebits)
-        let after = try place("In der Seitenleiste anzeigen")
-        XCTAssertEqual(after.midX, button.midX, accuracy: 1)
-        XCTAssertEqual(after.minY, button.minY, accuracy: 0.5)
+        XCTAssertEqual(try place("In der Seitenleiste anzeigen"), check)
         XCTAssertEqual(try place(hint), line)
         try press("In der Seitenleiste anzeigen")
         XCTAssertTrue(model.showsInSidebar(.directDebits))

@@ -145,12 +145,13 @@ struct DirectDebitsView: View {
             .fixedSize(horizontal: false, vertical: true)
             let shown = model.showsInSidebar(.directDebits), known = model.noMandatesVersion
             if !shown || known != nil {
-                // after the click the same button brings the row back; the line stands there all along, so nothing moves
-                let title: LocalizedStringKey = shown ? "Aus der Seitenleiste ausblenden" : "In der Seitenleiste anzeigen"
+                // the check mark of „Ansicht anpassen“, here too; the line says where to find it once the row is gone
                 VStack(spacing: 6) {
-                    Button(title) { model.setShownInSidebar(.directDebits, !shown) }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                    Toggle("In der Seitenleiste anzeigen", isOn: model.sidebarPartBinding(.directDebits))
+                        #if os(macOS)
+                        .toggleStyle(.checkbox)
+                        #endif
+                        .fixedSize()
                         .disabled(shown && known != model.mandatesVersion) // a reload is under way
                     Text("Wieder einblenden: „Ansicht anpassen“ › „Seitenleiste“")
                         .appFont(.caption)

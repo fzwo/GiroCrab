@@ -8136,17 +8136,6 @@
         }
       }
     },
-    "Aus der Seitenleiste ausblenden" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide from Sidebar"
-          }
-        }
-      }
-    },
     "Aus einem Link übernommen" : {
       "extractionState" : "manual",
       "localizations" : {
