@@ -5,17 +5,22 @@ import SwiftUI
 import XCTest
 @testable import GiroCrabUI
 
-/// The lists in the cards of Vermögen: the first row has the card's ground, every second one a tint that reaches the
-/// card's edges, in every list and both appearances; lines only with „Kontrast erhöhen“.
+/// The lists in the cards of Vermögen: rows in the two colours of the depot tables from edge to edge, the plain one
+/// first, in every list and both appearances; lines only with „Kontrast erhöhen“. All rows of a card are equally high.
 @MainActor
 final class WealthCardRowsTests: XCTestCase {
     private enum Ground { case plain, tint }
-    private struct Look { let appearance: NSAppearance.Name, style: AppSurfaceStyle, tint: String, card: String }
+    private struct Look {
+        let appearance: NSAppearance.Name, style: AppSurfaceStyle
+        func hex(_ shade: ThemeShade) -> String { appearance == .aqua ? shade.light : shade.dark }
+        var plain: String { hex(Theme.surfaces(style).row) }
+        var tint: String { hex(Theme.surfaces(style).rowAlternate) }
+        var strip: String { hex(Theme.surfaces(style).dayBand) }
+    }
+    private struct List { var rows: [Ground] = [], heights: [Int] = [], lines = 0 }
 
     private let looks = [
-        Look(appearance: .aqua, style: .tinted, tint: Theme.surfaces(.tinted).rowAlternate.light, card: Theme.cardSpec.light),
-        Look(appearance: .darkAqua, style: .tinted, tint: Theme.surfaces(.tinted).row.dark, card: Theme.cardSpec.dark),
-        Look(appearance: .darkAqua, style: .neutral, tint: Theme.surfaces(.neutral).row.dark, card: Theme.cardSpec.dark),
+        Look(appearance: .aqua, style: .tinted), Look(appearance: .darkAqua, style: .tinted), Look(appearance: .darkAqua, style: .neutral),
     ]
     /// Four points inside the card: left of everything a card draws but the ground of its rows.
     private let inside = Int(ViewLayout.sectionInset) + 4
@@ -26,36 +31,39 @@ final class WealthCardRowsTests: XCTestCase {
         return model
     }
 
-    private func page(_ model: AppModel, _ look: Look, _ grouping: WealthGrouping, _ contrast: ColorSchemeContrast = .standard) throws -> DrawnPage {
+    private func page(_ model: AppModel, _ look: Look, _ grouping: WealthGrouping, _ contrast: ColorSchemeContrast = .standard,
+                      _ textSize: AppTextSize = .standard) throws -> DrawnPage {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: testDefaultsSuite("WealthCardRows")))
-        defaults.set(grouping.rawValue, forKey: "wealth.grouping")
-        return DrawnPage(WealthView(), model, look: look.appearance, style: look.style, contrast: contrast, defaults: defaults, height: 5000)
+        for key in ["wealth.grouping", "wealth.cashGrouping"] { defaults.set(grouping.rawValue, forKey: key) }
+        return DrawnPage(WealthView(), model, look: look.appearance, style: look.style, contrast: contrast, textSize: textSize,
+                         defaults: defaults, height: 5000)
     }
 
-    /// The row grounds of each list below its head strip from top to bottom along one column, and how many lines part two of them.
-    private func lists(_ page: DrawnPage, x: Int, _ look: Look) -> (rows: [[Ground]], lines: Int) {
-        let canvas = look.appearance == .aqua ? Theme.canvasSpec.light : Theme.canvasSpec.dark
-        let strip = look.appearance == .aqua ? Theme.surfaces(look.style).dayBand.light : Theme.surfaces(look.style).dayBand.dark
-        var cards: [(rows: [Ground], lines: Int)] = [([], 0)], run = 0, last: Ground?, gap = 0, strips = 0, belowHead = false
+    /// The rows of each list below its head strip from top to bottom along one column: their grounds, their heights
+    /// (the last one without the card's border) and how many lines part two of them.
+    private func lists(_ page: DrawnPage, x: Int, _ look: Look) -> [List] {
+        let canvas = look.hex(Theme.canvasSpec)
+        var cards = [List()], run = 0, last: Ground?, gap = 0, strips = 0, belowHead = false
         for y in 0..<page.height {
-            let ground: Ground? = page.has(look.card, x, y) ? .plain : page.has(look.tint, x, y) ? .tint : nil
+            let ground: Ground? = page.has(look.plain, x, y) ? .plain : page.has(look.tint, x, y) ? .tint : nil
             if page.has(canvas, x, y) {
-                cards.append(([], 0)); (run, last, gap, strips, belowHead) = (0, nil, 0, 0, false)
+                cards.append(List()); (run, last, gap, strips, belowHead) = (0, nil, 0, 0, false)
             } else if !belowHead {
                 // a run, not a mixed point of the rounded corner
-                if page.has(strip, x, y) { strips += 1 } else if strips >= 12 { belowHead = true } else { strips = 0 }
+                if page.has(look.strip, x, y) { strips += 1 } else if strips >= 12 { belowHead = true } else { strips = 0 }
             } else if let ground {
-                if let last, last != ground, (1...2).contains(gap) { cards[cards.count - 1].lines += 1 }
+                let card = cards.count - 1
+                if let last, last != ground, (1...2).contains(gap) { cards[card].lines += 1 }
                 run = ground == last ? run + 1 : 1
                 // not the card's rounded corner
-                if run == 12, cards[cards.count - 1].rows.last != ground { cards[cards.count - 1].rows.append(ground) }
+                if run == 12, cards[card].rows.last != ground { cards[card].rows.append(ground); cards[card].heights.append(run) }
+                else if run > 12 { cards[card].heights[cards[card].heights.count - 1] += 1 }
                 (last, gap) = (ground, 0)
             } else {
                 gap += 1
             }
         }
-        let lists = cards.filter { $0.rows.count > 1 }
-        return (lists.map(\.rows), lists.reduce(0) { $0 + $1.lines })
+        return cards.filter { !$0.rows.isEmpty }
     }
 
     private func striped(_ count: Int) -> [Ground] { (0..<count).map { $0 % 2 == 1 ? .tint : .plain } }
@@ -69,11 +77,11 @@ final class WealthCardRowsTests: XCTestCase {
                 defer { page.close() }
                 let lines = contrast == .increased ? expected.reduce(0) { $0 + $1.count - 1 } : 0
                 // both edges of the cards; the rows arrive after the page
-                _ = try? await page.wait { self.lists($0, x: self.inside, look).rows == expected ? true : nil }
+                _ = try? await page.wait { self.lists($0, x: self.inside, look).map(\.rows).filter { $0.count > 1 } == expected ? true : nil }
                 for x in [inside, page.width - 1 - inside] {
-                    let found = lists(page, x: x, look)
-                    XCTAssertEqual(found.rows, expected, "\(look) \(contrast) \(x)", file: file, line: line)
-                    XCTAssertEqual(found.lines, lines, "\(look) \(contrast) \(x)", file: file, line: line)
+                    let found = lists(page, x: x, look).filter { $0.rows.count > 1 }
+                    XCTAssertEqual(found.map(\.rows), expected, "\(look) \(contrast) \(x)", file: file, line: line)
+                    XCTAssertEqual(found.reduce(0) { $0 + $1.lines }, lines, "\(look) \(contrast) \(x)", file: file, line: line)
                 }
             }
         }
@@ -105,6 +113,60 @@ final class WealthCardRowsTests: XCTestCase {
         return (summary, Dictionary(uniqueKeysWithValues: assets))
     }
 
+    /// A row without a second line keeps its room, so that it is as high as its neighbours; its name stands in the middle.
+    func testRowsOfACardAreEquallyHighAtEveryTextSize() async throws {
+        let all = demo(.all), cash = demo(.cash), look = looks[0], column = Int(ViewLayout.sectionInset) + 13
+        let accounts = WealthSummary(accounts: cash.allAccounts).cash.sorted { abs($0.balanceCents) > abs($1.balanceCents) }
+        let single = try XCTUnwrap(accounts.firstIndex { !hasSecondLine($0) }, "control: a row without a second line")
+        XCTAssertTrue(accounts.contains(where: hasSecondLine), "control: a row with one")
+        let (summary, assets) = try holdings(all)
+        let positions = WealthPosition.aggregate(summary.depots.map { (assets[$0.id] ?? []).map(\.holding) })
+        let counts = [summary.cash.count, summary.depots.count, positions.count, summary.tangibles.count, summary.liabilities.count].filter { $0 > 0 }
+        var cashHeights: [Int] = []
+        for size in AppTextSize.allCases {
+            for (model, counts) in [(all, counts), (cash, [accounts.count])] {
+                let page = try page(model, look, .account, .standard, size)
+                defer { page.close() }
+                // the short sum "Erträge und Kosten" has one ground only and no rows
+                let found = try await page.wait { page -> [List]? in
+                    let lists = self.lists(page, x: column, look)
+                    return lists.map(\.rows.count).filter { $0 > 1 } == counts.filter { $0 > 1 } ? lists.filter { $0.rows.count > 1 } : nil
+                }
+                for var heights in found.map(\.heights) {
+                    heights[heights.count - 1] += 1
+                    XCTAssertLessThanOrEqual(heights.max()! - heights.min()!, 1, "\(size) \(heights)")
+                }
+                guard model === cash else { continue }
+                cashHeights.append(found[0].heights[0])
+                let top = try XCTUnwrap((1..<page.height).first { page.has(look.strip, column, $0 - 1) && page.has(look.plain, column, $0 + 1) }) + 1
+                    + found[0].heights[..<single].reduce(0, +)
+                let ground = single % 2 == 1 ? look.tint : look.plain, name = column + 30..<column + 90
+                let ink = (top + 2..<top + found[0].heights[single] - 2).filter { y in name.contains { !page.has(ground, $0, y) } }
+                let middle = Double(try XCTUnwrap(ink.first) + XCTUnwrap(ink.last)) / 2
+                XCTAssertEqual(middle, Double(top) + Double(found[0].heights[single]) / 2, accuracy: 3, "\(size)")
+            }
+        }
+        XCTAssertEqual(cashHeights, cashHeights.sorted(), "the room grows with the text")
+        XCTAssertGreaterThan(try XCTUnwrap(cashHeights.last), cashHeights[0])
+    }
+
+    /// A card without any second line has no room for one.
+    func testACardWithoutSecondLinesStaysCompact() async throws {
+        let model = demo(.cash), look = looks[0]
+        let groups = WealthSummary(accounts: model.allAccounts).cashByKind(includingMissing: [])
+        let plain = try XCTUnwrap(groups.firstIndex { !$0.accounts.contains(where: hasSecondLine) })
+        let double = try XCTUnwrap(groups.firstIndex { $0.accounts.contains(where: hasSecondLine) })
+        let page = try page(model, look, .accountKind)
+        defer { page.close() }
+        let found = try await page.wait { page -> [List]? in
+            let lists = self.lists(page, x: Int(ViewLayout.sectionInset) + 13, look)
+            return lists.map(\.rows.count) == groups.map(\.accounts.count) ? lists : nil
+        }
+        XCTAssertLessThan(found[plain].heights[0], found[double].heights[0] - 8)
+    }
+
+    private func hasSecondLine(_ account: Account) -> Bool { !account.bankName.isEmpty || !account.owner.isEmpty }
+
     /// The whole width of the card is the row: a click right beside its edge opens the account, like one in its middle.
     func testClickAtTheCardsEdgeOpensTheAccount() async throws {
         let model = demo(.cash)
@@ -116,7 +178,7 @@ final class WealthCardRowsTests: XCTestCase {
         let middle = page.width / 2
         let y = try await page.wait { page in
             // below a plain row, not the head strip
-            (1..<page.height - 20).first { y in page.has(look.card, middle, y - 1) && (y...y + 20).allSatisfy { page.has(look.tint, middle, $0) } }
+            (1..<page.height - 20).first { y in page.has(look.plain, middle, y - 1) && (y...y + 20).allSatisfy { page.has(look.tint, middle, $0) } }
         }
         for x in [middle, inside, page.width - 1 - inside] {
             model.sidebarSelection = .wealth

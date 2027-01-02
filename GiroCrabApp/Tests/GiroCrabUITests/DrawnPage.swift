@@ -14,9 +14,9 @@ final class DrawnPage {
     private var bytes: [UInt8] = []
 
     init(_ page: some View, _ model: AppModel, look: NSAppearance.Name = .aqua, style: AppSurfaceStyle = .tinted,
-         contrast: ColorSchemeContrast = .standard, defaults: UserDefaults, width: Int = 1000, height: Int = 3600) {
+         contrast: ColorSchemeContrast = .standard, textSize: AppTextSize = .standard, defaults: UserDefaults, width: Int = 1000, height: Int = 3600) {
         (self.width, self.height) = (width, height)
-        host = NSHostingView(rootView: page.environment(model).environment(\.surfaceStyle, style)
+        host = NSHostingView(rootView: page.appTextSize(textSize).environment(model).environment(\.surfaceStyle, style)
             .environment(\._colorSchemeContrast, contrast).defaultAppStorage(defaults))
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless],
                           backing: .buffered, defer: false)

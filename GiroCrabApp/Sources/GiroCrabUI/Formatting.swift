@@ -141,8 +141,6 @@ enum Theme {
     static let rowAlternate = SurfaceToken(\.rowAlternate)
     /// Chips, table heads and plates on a `card`. Not `rowAlternate`: in dark mode that is as light as the card.
     static let cardPlate = SurfaceToken(\.cardPlate)
-    /// Every second row of a list in a `card`; the others show the card.
-    static let cardRowAlternate = SurfaceToken(\.cardRowAlternate)
     static let dayBand = SurfaceToken(\.dayBand)
     static let sidebar = SurfaceToken(\.sidebar)
     static let inspectorBackground = SurfaceToken(\.inspectorBackground)
@@ -190,8 +188,6 @@ struct SurfacePalette {
     let row, rowAlternate, cardPlate, dayBand, sidebar, inspectorBackground: ThemeShade
     /// Accent swatch in the mobile colour preview. Mac selections use `ListSelectionPalette`.
     let rowSelection: ThemeShade
-    /// In dark mode `rowAlternate` is as light as the card: there the darker `row` stands out from it.
-    var cardRowAlternate: ThemeShade { ThemeShade(light: rowAlternate.light, dark: row.dark) }
 
     /// Surfaces text is drawn on, for the contrast audit.
     var textSurfaces: [(name: String, shade: ThemeShade)] {
@@ -214,19 +210,11 @@ struct SurfaceToken: ShapeStyle {
 /// „Kontrast erhöhen“ adds a line between the rows; it lies over the row and moves nothing.
 struct TableRowGround: ViewModifier {
     let index: Int
-    /// In a card (`RowsCard`) the plain rows have the card's ground.
-    var inCard = false
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         content
-            .background {
-                if index % 2 == 1 {
-                    Rectangle().fill(inCard ? Theme.cardRowAlternate : Theme.rowAlternate)
-                } else if !inCard {
-                    Rectangle().fill(Theme.row)
-                }
-            }
+            .background(index % 2 == 1 ? Theme.rowAlternate : Theme.row, in: Rectangle())
             .overlay(alignment: .top) { if index > 0 && contrast == .increased { Divider().allowsHitTesting(false) } }
     }
 }
@@ -285,7 +273,7 @@ extension View {
 }
 
 /// A card that is a list: title and total stand in a `tableHead`, the rows (`cardRow`) reach the card's edges and are
-/// clipped by its corners, their content starts and ends where the head's does.
+/// clipped by its corners, their content starts and ends where the head's does. Same colours as the depot tables.
 struct RowsCard<Head: View, Rows: View>: View {
     @ViewBuilder let head: () -> Head
     @ViewBuilder let rows: () -> Rows
@@ -293,7 +281,7 @@ struct RowsCard<Head: View, Rows: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8, content: head).tableHead()
-            VStack(spacing: 0, content: rows)
+            VStack(spacing: 0, content: rows).background(Theme.row)
         }
         .card(padding: 0)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -301,12 +289,27 @@ struct RowsCard<Head: View, Rows: View>: View {
 }
 
 extension View {
-    /// Row `index` of a `RowsCard`, ground and click area from edge to edge.
-    func cardRow(_ index: Int) -> some View {
-        frame(maxWidth: .infinity)
-            .padding(.horizontal, ViewLayout.tableInset).padding(.vertical, 7)
-            .modifier(TableRowGround(index: index, inCard: true))
-            .contentShape(Rectangle())
+    /// Row `index` of a `RowsCard`, ground and click area from edge to edge. `sublines`: how many small lines the rows
+    /// of this card have at most below their first one. Every row keeps their room, so all are equally high at each
+    /// text size; on iPhone and iPad none is lower than a finger needs.
+    func cardRow(_ index: Int, sublines: Int = 0) -> some View {
+        #if os(iOS)
+        let minHeight: CGFloat? = 44
+        #else
+        let minHeight: CGFloat? = nil
+        #endif
+        return ZStack {
+            VStack(spacing: 1) {
+                Text(verbatim: " ")
+                ForEach(0..<sublines, id: \.self) { _ in Text(verbatim: " ").appFont(.caption2) }
+            }
+            .hidden().accessibilityHidden(true)
+            self
+        }
+        .padding(.horizontal, ViewLayout.tableInset).padding(.vertical, 7)
+        .frame(maxWidth: .infinity, minHeight: minHeight)
+        .modifier(TableRowGround(index: index))
+        .contentShape(Rectangle())
     }
 }
 
