@@ -325,8 +325,11 @@ impl Vault {
 
     /// The entries behind one number of `aggregate_bookings`: what `group` has in any of `figures`
     /// in `span`, without a group the total. Each comes once. Their cents add up to the number,
-    /// and their different bookings are its count (`Sums::booking_count`). `filter` and `keys` are those of the run that gave the number, for "others"
-    /// the second one. Entries of one booking follow each other, otherwise in no set order.
+    /// and their different bookings are its count (`Sums::booking_count`).
+    ///
+    /// Pass the same `keys` and `filter` as for the number, for "others" those of the second run:
+    /// with others the list is a different or an empty one, without an error. Entries of one
+    /// booking follow each other, otherwise in no set order.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "for the reports; remove with them")
