@@ -14,7 +14,7 @@ enum SidebarPart: String, CaseIterable, Identifiable {
     case tags
 
     static let hiddenKey = "sidebar.hiddenParts"
-    /// The vault last seen without a mandate (`showSidebarRowForFirstMandate`).
+    /// The vaults, by file name, last seen without a mandate (`showSidebarRowForFirstMandate`).
     static let noMandatesKey = "sidebar.noMandates"
     /// The tree below „Kategorien“ folded away; the heading stays.
     static let categoriesCollapsedKey = "sidebar.categoriesCollapsed"
