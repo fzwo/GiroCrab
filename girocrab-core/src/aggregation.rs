@@ -86,8 +86,6 @@ impl ByFigures {
         if self.last != Some(id) {
             self.last = Some(id);
             self.figures = 0;
-        } else if self.figures & (1 << figure as usize) != 0 {
-            return;
         } else {
             self.counts[self.figures] -= 1;
         }
