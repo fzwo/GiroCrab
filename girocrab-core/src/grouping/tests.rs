@@ -843,6 +843,32 @@ fn a_linked_refund_moves_to_its_purchase_only_when_netted() {
     }
 }
 
+/// Netted, a refund lowers only the part of the split purchase it is linked to.
+#[test]
+fn a_refund_linked_to_a_part_lowers_the_group_of_that_part() {
+    let s = small();
+    let bought = book(&s.v, s.giro, "2026-04-01", -100_00, "Laden", None);
+    let parts = vec![part(s.fuel, -60_00), part(s.parking, -40_00)];
+    s.v.set_transaction_splits(bought, parts).unwrap();
+    let splits = s.v.list_transaction_splits(bought).unwrap();
+    let parking = splits.iter().find(|p| p.category_id == Some(s.parking));
+    let back = book(&s.v, s.giro, "2026-04-03", 30_00, "Laden", Some(s.fuel));
+    s.v.link_refund(back, String::new(), bought, parking.unwrap().uuid.clone())
+        .unwrap();
+    let filter = BookingFilter {
+        date_from: Some("2026-04-01".into()),
+        ..under(s.mobility)
+    };
+    for (net, want) in [
+        (false, [("Parken", 1, 40_00), ("Tanken", 2, 30_00)]),
+        (true, [("Tanken", 2, 60_00), ("Parken", 1, 10_00)]),
+    ] {
+        s.v.set_net_refunds_in_stats(net).unwrap();
+        let g = s.v.group_bookings(filter.clone(), BY[1], SIDES[0]).unwrap();
+        assert_eq!(rows(&g), want);
+    }
+}
+
 #[test]
 fn equal_sums_stand_by_name_and_the_newest_booking_names_a_counterparty() {
     let (_dir, v) = open("grouping-order");

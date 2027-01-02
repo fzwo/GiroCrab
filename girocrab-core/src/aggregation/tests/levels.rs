@@ -209,6 +209,17 @@ pub(super) fn generated(name: &str) -> Generated {
         };
         let parts: Vec<(i64, i64)> = (0..5).map(|_| entry()).collect();
         let (category, cents) = parts[0];
+        let mut note = |id: i64, part: String, category: i64, cents: i64| {
+            let top = parents.get(&category).unwrap_or(&category);
+            if [w.food, w.fun].contains(top) {
+                if cents < 0 {
+                    &mut purchases
+                } else {
+                    &mut refunds
+                }
+                .push((id, part));
+            }
+        };
         match next(8) {
             0 => {
                 w.book_on(w.dollar, "USD", &day, cents, Some(category), "");
@@ -217,27 +228,29 @@ pub(super) fn generated(name: &str) -> Generated {
                 w.book_on(w.giro, "EUR", &day, -cents.abs(), None, "");
             }
             2..=4 if parts.iter().map(|p| p.1).sum::<i64>() != 0 => {
-                w.split(&day, &parts);
+                let id = w.split(&day, &parts);
+                for p in w.v.list_transaction_splits(id).unwrap() {
+                    note(id, p.uuid, p.category_id.unwrap(), p.amount_cents);
+                }
             }
             _ => {
                 let id = w.book(&day, cents, category);
-                let top = parents.get(&category).unwrap_or(&category);
-                if [w.food, w.fun].contains(top) {
-                    if cents < 0 {
-                        &mut purchases
-                    } else {
-                        &mut refunds
-                    }
-                    .push(id);
-                }
+                note(id, String::new(), category, cents);
             }
         }
     }
-    let linked = refunds.iter().zip(&purchases).filter(|(refund, purchase)| {
-        w.v.link_refund(**refund, String::new(), **purchase, String::new())
-            .is_ok()
-    });
-    assert!(linked.count() > 10);
+    // whole bookings and parts, on either side
+    let (mut of_whole, mut of_part) = (0, 0);
+    for ((refund, refund_part), (purchase, part)) in refunds.into_iter().zip(purchases) {
+        let count = if part.is_empty() {
+            &mut of_whole
+        } else {
+            &mut of_part
+        };
+        let link = w.v.link_refund(refund, refund_part, purchase, part);
+        *count += u32::from(link.is_ok());
+    }
+    assert!(of_whole > 10 && of_part > 10, "{of_whole} {of_part}");
     Generated { w, parents }
 }
 
