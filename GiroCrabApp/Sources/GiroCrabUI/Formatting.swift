@@ -281,7 +281,7 @@ struct RowsCard<Head: View, Rows: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8, content: head).tableHead()
-            VStack(spacing: 0, content: rows).background(Theme.row)
+            EqualRows { rows() }.background(Theme.row)
         }
         .card(padding: 0)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -289,27 +289,34 @@ struct RowsCard<Head: View, Rows: View>: View {
 }
 
 extension View {
-    /// Row `index` of a `RowsCard`, ground and click area from edge to edge. `sublines`: how many small lines the rows
-    /// of this card have at most below their first one. Every row keeps their room, so all are equally high at each
-    /// text size; on iPhone and iPad none is lower than a finger needs.
-    func cardRow(_ index: Int, sublines: Int = 0) -> some View {
+    /// Row `index` of a `RowsCard`, ground and click area from edge to edge; on iPhone and iPad not lower than a finger needs.
+    func cardRow(_ index: Int) -> some View {
         #if os(iOS)
         let minHeight: CGFloat? = 44
         #else
         let minHeight: CGFloat? = nil
         #endif
-        return ZStack {
-            VStack(spacing: 1) {
-                Text(verbatim: " ")
-                ForEach(0..<sublines, id: \.self) { _ in Text(verbatim: " ").appFont(.caption2) }
-            }
-            .hidden().accessibilityHidden(true)
-            self
+        return padding(.horizontal, ViewLayout.tableInset).padding(.vertical, 7)
+            .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: .infinity)
+            .modifier(TableRowGround(index: index))
+            .contentShape(Rectangle())
+    }
+}
+
+/// Rows below each other, all as high as the highest one: a row without a second line is no lower than its neighbours.
+private struct EqualRows: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) }
+        return CGSize(width: proposal.width ?? sizes.map(\.width).max() ?? 0,
+                      height: (sizes.map(\.height).max() ?? 0) * CGFloat(subviews.count))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let height = bounds.height / CGFloat(max(subviews.count, 1))
+        for (i, row) in subviews.enumerated() {
+            row.place(at: CGPoint(x: bounds.minX, y: bounds.minY + CGFloat(i) * height),
+                      proposal: ProposedViewSize(width: bounds.width, height: height))
         }
-        .padding(.horizontal, ViewLayout.tableInset).padding(.vertical, 7)
-        .frame(maxWidth: .infinity, minHeight: minHeight)
-        .modifier(TableRowGround(index: index))
-        .contentShape(Rectangle())
     }
 }
 

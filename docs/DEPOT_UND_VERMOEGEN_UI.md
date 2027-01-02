@@ -115,8 +115,8 @@ wechseln zwischen `Theme.row` und `Theme.rowAlternate`, mit „Kontrast erhöhen
 (`Theme.dayBand`). iPhone/iPad: kein Kopfband, die Zeilenfarben gelten.
 
 **Listen in den Karten von `Vermögen`** (Konten, „Positionen aller Depots“, Anlageklassen; `RowsCard` mit `cardRow`, alle Plattformen):
-Die Zeilen wechseln zwischen denselben Farben wie die Depot-Tabellen (`TableRowGround`) und sind innerhalb einer Karte gleich hoch: Steht
-bei einem Konto Bank oder Inhaber unter dem Namen, halten auch die übrigen diesen Platz frei und der Name steht mittig. Tönung und Klickfläche reichen bis an den Kartenrand, Text und Beträge stehen auf der Linie des
+Die Zeilen wechseln zwischen denselben Farben wie die Depot-Tabellen (`TableRowGround`) und sind innerhalb einer Karte gleich hoch, so
+hoch wie die höchste: Ein Konto ohne Bank und Inhaber steht mittig in einer ebenso hohen Zeile. Tönung und Klickfläche reichen bis an den Kartenrand, Text und Beträge stehen auf der Linie des
 Kartenkopfs. Linien gibt es nur mit „Kontrast erhöhen“. Titel und Summe, auch Hinweise wie „noch nicht zugeordnet“, stehen im selben
 Kopfstreifen wie die Spaltenköpfe der Depot-Tabellen (`tableHead`). „Erträge und Kosten“ hat den Streifen, aber als kurze Aufstellung keine
 Tönung. Karten mit Diagramm („Zusammensetzung“ samt Legende, Verläufe) haben keinen Streifen.

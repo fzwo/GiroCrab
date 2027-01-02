@@ -1569,7 +1569,6 @@ struct WealthView: View {
                           unknownAccountIds: Set<Int64> = [], tint: Color, showsTotal: Bool = true) -> some View {
         if !accounts.isEmpty || !missingAccounts.isEmpty {
             let hasKnownTotal = accounts.contains { !unknownAccountIds.contains($0.id) }
-            let sublines = missingAccounts.isEmpty && accounts.allSatisfy { $0.bankName.isEmpty && $0.owner.isEmpty } ? 0 : 1
             RowsCard {
                 HStack {
                     title.appFont(.headline)
@@ -1608,7 +1607,7 @@ struct WealthView: View {
                             Image(systemName: "chevron.right").appFont(.caption, weight: .semibold)
                                 .foregroundStyle(Theme.tertiary)
                         }
-                        .cardRow(i, sublines: sublines)
+                        .cardRow(i)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1623,7 +1622,7 @@ struct WealthView: View {
                         Spacer()
                         Text("–").foregroundStyle(Theme.tertiary)
                     }
-                    .cardRow(accounts.count + i, sublines: sublines)
+                    .cardRow(accounts.count + i)
                 }
             }
         }
@@ -1632,8 +1631,6 @@ struct WealthView: View {
     @ViewBuilder
     private func positionsCard(total: Int64, positions: [WealthPosition]) -> some View {
         let shown = positions
-        // share, and the day change where it is known
-        let sublines = total > 0 && shown.contains { $0.dayChangeCents != nil } ? 2 : 1
         if !shown.isEmpty {
             RowsCard {
                 Text("Positionen aller Depots").appFont(.headline)
@@ -1679,7 +1676,7 @@ struct WealthView: View {
                             }
                         }
                     }
-                    .cardRow(i, sublines: sublines)
+                    .cardRow(i)
                 }
             }
         }
@@ -1986,10 +1983,12 @@ struct WealthView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(row.name).sensitive(row.scope == .tangibles ? .personal : .labels).lineLimit(1)
-                                Text(row.subtitle(by: grouping))
-                                    .appFont(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
-                                    .help(row.classification.sourceDescription)
-                                    .sensitive()
+                                if case let subtitle = row.subtitle(by: grouping), !subtitle.isEmpty {
+                                    Text(subtitle)
+                                        .appFont(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
+                                        .help(row.classification.sourceDescription)
+                                        .sensitive()
+                                }
                             }
                             Spacer()
                             Text(row.valueKnown ? Money.format(row.cents) : "–").sensitive(.amounts).monospacedDigit()
