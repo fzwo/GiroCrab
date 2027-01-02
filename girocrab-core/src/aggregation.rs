@@ -323,9 +323,9 @@ impl Vault {
         Ok(out)
     }
 
-    /// The entries behind one number of `aggregate_bookings`: `figure` of `group` in `span`, of
-    /// the total without a group. Their cents add up to it, and their different bookings are
-    /// its count. `filter` and `keys` are those of the run that gave the number, for "others"
+    /// The entries behind one number of `aggregate_bookings`: what `group` has in any of `figures`
+    /// in `span`, without a group the total. Each comes once. Their cents add up to the number,
+    /// and their different bookings are its count (`Sums::booking_count`). `filter` and `keys` are those of the run that gave the number, for "others"
     /// the second one. Entries of one booking follow each other, otherwise in no set order.
     #[cfg_attr(
         not(test),
@@ -338,12 +338,13 @@ impl Vault {
         span: DateSpan<'_>,
         keys: impl Fn(&GroupedEntry<'_>) -> I,
         group: Option<&K>,
-        figure: Figure,
+        figures: &[Figure],
     ) -> Result<Vec<CountedPart>, CoreError> {
         let mut out = Vec::new();
         self.visit_roles(db, filter, &[span], |_, e, role| match role {
             Role::Counted(f, cents)
-                if f == figure && group.is_none_or(|g| keys(e).into_iter().any(|k| k == *g)) =>
+                if figures.contains(&f)
+                    && group.is_none_or(|g| keys(e).into_iter().any(|k| k == *g)) =>
             {
                 out.push(CountedPart {
                     booking_id: e.booking_id,

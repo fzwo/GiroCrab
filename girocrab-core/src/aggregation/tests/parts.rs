@@ -2,7 +2,7 @@
 
 use super::levels::{Cell, Row, SPANS, generated, money_and_bookings, whole, with_others};
 use super::*;
-use crate::grouping::{Key, Lookup};
+use crate::grouping::{BookingGroupKey, Key, Lookup};
 
 const FIGURES: [Figure; 3] = [Figure::Income, Figure::Expenses, Figure::Invested];
 
@@ -44,7 +44,8 @@ fn behind_others_are_the_parts_of_the_split_booking() {
     };
     let behind = |group: Option<&bool>, figure| {
         let is_other = |e: &GroupedEntry<'_>| [e.category_id != Some(w.fun)];
-        let parts = w.v.counted_parts(&db, &all, month, is_other, group, figure);
+        let parts =
+            w.v.counted_parts(&db, &all, month, is_other, group, &[figure]);
         sorted(parts.unwrap())
     };
     let named = |range: std::ops::Range<usize>, cents| {
@@ -91,7 +92,7 @@ fn behind_a_number_is_only_what_it_counts() {
         let got = FIGURES.map(|figure| {
             let everything = DateSpan::default();
             let parts =
-                w.v.counted_parts(&db, &filter, everything, |_| [()], None, figure);
+                w.v.counted_parts(&db, &filter, everything, |_| [()], None, &[figure]);
             sorted(parts.unwrap())
         });
         let whole = |id, cents| (id, String::new(), cents);
@@ -122,7 +123,7 @@ fn the_entries_behind_every_generated_number_add_up_to_it() {
                 let cells = rows.map(|(row, sums)| {
                     let cell = FIGURES.map(|figure| {
                         let group = row.as_ref();
-                        let parts = g.w.v.counted_parts(&db, &all, span, keys, group, figure);
+                        let parts = g.w.v.counted_parts(&db, &all, span, keys, group, &[figure]);
                         sorted(parts.unwrap())
                     });
                     let numbers = super::levels::figures(sums);
@@ -146,7 +147,7 @@ fn the_entries_behind_every_generated_number_add_up_to_it() {
                 let db = g.w.v.db().unwrap();
                 let (span, figure) = (DateSpan::default(), Figure::Expenses);
                 g.w.v
-                    .counted_parts(&db, &all, span, keys, Some(&nothing), figure)
+                    .counted_parts(&db, &all, span, keys, Some(&nothing), &[figure])
             };
             assert_eq!(parts.unwrap(), []);
         }
@@ -165,7 +166,7 @@ fn an_entry_is_behind_a_key_named_twice_only_once() {
     let (all, span) = (BookingFilter::default(), DateSpan::default());
     let group = Some(&Key::Uncategorized);
     let parts =
-        w.v.counted_parts(&db, &all, span, keys, group, Figure::Expenses);
+        w.v.counted_parts(&db, &all, span, keys, group, &[Figure::Expenses]);
     assert_eq!(sorted(parts.unwrap()), [(id, String::new(), 7_00)]);
 }
 
@@ -193,9 +194,56 @@ fn repeated_keys_count_once_and_no_key_counts_in_the_total() {
         }
         for group in named.iter().map(Some).chain([None]) {
             let parts =
-                w.v.counted_parts(&db, &all, span, keys, group, Figure::Expenses);
+                w.v.counted_parts(&db, &all, span, keys, group, &[Figure::Expenses]);
             let cents: Vec<_> = parts.unwrap().iter().map(|p| p.cents).collect();
             assert_eq!(cents, [3_00, 3_00], "{group:?} of {named:?}");
         }
     }
+}
+
+/// The expense side of the app's groups is expenses and invested together: one call, each entry
+/// once, also where a booking has parts in both.
+#[test]
+fn several_figures_are_behind_the_expense_side_of_a_group() {
+    let g = generated("agg-parts-side");
+    let (v, all) = (&g.w.v, BookingFilter::default());
+    v.set_net_refunds_in_stats(true).unwrap();
+    let (side, both) = (FlowSide::Expenses, [Figure::Expenses, Figure::Invested]);
+    let mut mixed = 0;
+    for by in [BookingGroupBy::Category, BookingGroupBy::Account] {
+        let groups = v.group_bookings(all.clone(), by, side).unwrap().groups;
+        assert!(!groups.is_empty());
+        let db = v.db().unwrap();
+        let lookup = Lookup::load(&db, BookingGroupBy::Category).unwrap();
+        let keys = |e: &GroupedEntry<'_>| {
+            [
+                lookup.category_key(None, e.category_id),
+                Key::Account(e.account_id),
+            ]
+        };
+        for group in groups {
+            let key = match group.key {
+                BookingGroupKey::Category { category_id, .. } => whole(category_id),
+                BookingGroupKey::Account { account_id } => Key::Account(account_id),
+                _ => Key::Uncategorized,
+            };
+            let behind = |figures: &[Figure]| {
+                let span = DateSpan::default();
+                let parts = v.counted_parts(&db, &all, span, keys, Some(&key), figures);
+                sorted(parts.unwrap())
+            };
+            let parts = behind(&both);
+            let bookings: HashSet<i64> = parts.iter().map(|p| p.0).collect();
+            let cents: i64 = parts.iter().map(|p| p.2).sum();
+            let number = (group.sum_cents, group.booking_count);
+            assert_eq!((cents, bookings.len() as u32), number, "{key:?}");
+            let entries: HashSet<_> = parts.iter().map(|p| (p.0, &p.1)).collect();
+            assert_eq!(entries.len(), parts.len());
+            let [spent, invested] = both.map(|figure| behind(&[figure]).len());
+            assert_eq!(spent + invested, parts.len());
+            mixed += u32::from(spent > 0 && invested > 0);
+            assert_eq!(behind(&[]), []);
+        }
+    }
+    assert!(mixed > 0);
 }
