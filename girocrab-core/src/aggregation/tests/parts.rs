@@ -168,3 +168,34 @@ fn an_entry_is_behind_a_key_named_twice_only_once() {
         w.v.counted_parts(&db, &all, span, keys, group, Figure::Expenses);
     assert_eq!(sorted(parts.unwrap()), [(id, String::new(), 7_00)]);
 }
+
+/// Keys repeated with another between them are one group each; without any key an entry is still
+/// in the total and behind it.
+#[test]
+fn repeated_keys_count_once_and_no_key_counts_in_the_total() {
+    let w = world("agg-parts-keys");
+    w.split(
+        "2026-01-05",
+        &[(w.food, -3_00), (w.food, -3_00), (w.own, -1_00)],
+    );
+    let db = w.v.db().unwrap();
+    let (all, span) = (BookingFilter::default(), DateSpan::default());
+    for named in [vec![1, 2, 1], vec![]] {
+        let keys = |_: &GroupedEntry<'_>| named.clone();
+        let out =
+            w.v.aggregate_bookings(&db, &all, &[span, span], keys)
+                .unwrap();
+        for sums in &out.spans {
+            assert_eq!(sums.groups.len(), if named.is_empty() { 0 } else { 2 });
+            for sums in sums.groups.values().chain([&sums.total]) {
+                assert_eq!(super::levels::figures(sums)[1], (6_00, 1));
+            }
+        }
+        for group in named.iter().map(Some).chain([None]) {
+            let parts =
+                w.v.counted_parts(&db, &all, span, keys, group, Figure::Expenses);
+            let cents: Vec<_> = parts.unwrap().iter().map(|p| p.cents).collect();
+            assert_eq!(cents, [3_00, 3_00], "{group:?} of {named:?}");
+        }
+    }
+}
