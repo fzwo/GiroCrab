@@ -247,7 +247,7 @@ final class DirectDebitTests: XCTestCase {
     }
 
     /// A mandate created or imported here brings a hidden row back; changing one, or one that arrives by sync, does not.
-    func testNewMandatesBringTheHiddenRowBack() async throws {
+    func testTheFirstMandatesBringTheHiddenRowBack() async throws {
         defer { AppDefaults.store.removeObject(forKey: SidebarPart.hiddenKey) }
         func hidden(after step: () async throws -> Void) async rethrows -> Bool {
             model.setShownInSidebar(.directDebits, false)
@@ -292,12 +292,22 @@ final class DirectDebitTests: XCTestCase {
         XCTAssertTrue(again, "a file without new ones")
         XCTAssertNotNil(model.mandateNote)
 
-        let created = await hidden { model.mandateDraft = draft("M-NEU"); model.saveMandateDraft() }
-        XCTAssertFalse(created, "created")
-        for m in try vault.listMandates(accountId: known.accountId) { try vault.deleteMandate(id: m.id) }
+        let further = await hidden { model.mandateDraft = draft("M-NEU"); model.saveMandateDraft() }
+        XCTAssertTrue(further, "created beside others")
+        XCTAssertTrue(try vault.listMandates(accountId: nil).contains { $0.reference == "M-NEU" })
+        try vault.deleteMandate(id: known.id)
+        let furtherFromCSV = try await hidden { model.importMandateFile(try file("more.csv", csv)) }
+        XCTAssertTrue(furtherFromCSV, "CSV beside others")
+        XCTAssertTrue(try vault.listMandates(accountId: nil).contains { $0.reference == known.reference })
+
+        func deleteAll() throws { for m in try vault.listMandates(accountId: nil) { try vault.deleteMandate(id: m.id) } }
+        try deleteAll()
+        let first = await hidden { model.mandateDraft = draft("M-ERSTES"); model.saveMandateDraft() }
+        XCTAssertFalse(first, "first one created")
+        try deleteAll()
         let fromCSV = try await hidden { model.importMandateFile(try file("new.csv", csv)) }
         XCTAssertFalse(fromCSV, "CSV")
-        for m in try vault.listMandates(accountId: known.accountId) { try vault.deleteMandate(id: m.id) }
+        try deleteAll()
         let fromXML = try await hidden { model.importMandateFile(try file("new.xml", xml)) }
         XCTAssertFalse(fromXML, "pain.008")
     }

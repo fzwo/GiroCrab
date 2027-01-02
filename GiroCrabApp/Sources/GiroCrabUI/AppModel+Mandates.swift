@@ -160,9 +160,20 @@ extension AppModel {
         mandateDraft = MandateDraft(m)
     }
 
-    /// The user made or imported mandates here: a hidden row comes back. Those that arrive by sync leave it hidden.
-    private func showSidebarRowForNewMandates() {
+    /// The user made or imported the first mandates of the vault here: a hidden row comes back. Further ones and
+    /// those that arrive by sync leave it as the user set it.
+    private func showSidebarRowForFirstMandates() {
         if hiddenSidebarParts.contains(.directDebits) { setShownInSidebar(.directDebits, true) }
+    }
+
+    /// Runs `save` and says whether no account had a mandate before, active or not.
+    private func saveMandates<T: Sendable>(
+        _ save: @escaping @Sendable (Vault) throws -> T
+    ) async throws -> (saved: T, first: Bool)? {
+        try await vaultOffMain { v in
+            let first = try v.listMandates(accountId: nil).isEmpty
+            return (try save(v), first)
+        }
     }
 
     func saveMandateDraft() {
@@ -171,10 +182,10 @@ extension AppModel {
         let id = draft.id
         Task { @MainActor in
             do {
-                guard let saved = try await vaultOffMain({ try $0.saveMandate(id: id, input: input) }) else { return }
+                guard let (saved, first) = try await saveMandates({ try $0.saveMandate(id: id, input: input) }) else { return }
                 mandateDraft = nil
                 mandateError = nil
-                if id == nil { showSidebarRowForNewMandates() }
+                if first { showSidebarRowForFirstMandates() }
                 selectedMandateID = saved.id
                 mandatesVersion += 1
             } catch {
@@ -249,8 +260,8 @@ extension AppModel {
         let name = url.lastPathComponent
         Task { @MainActor in
             do {
-                guard let r = try await vaultOffMain({ try $0.importPain008(accountId: acc, xml: xml) }) else { return }
-                if r.created > 0 { showSidebarRowForNewMandates() }
+                guard let (r, first) = try await saveMandates({ try $0.importPain008(accountId: acc, xml: xml) }) else { return }
+                if first, r.created > 0 { showSidebarRowForFirstMandates() }
                 mandatesVersion += 1
                 var note = String(localized: "„\(name)“: \(r.created) neu, \(r.updated) aktualisiert")
                 if !r.failed.isEmpty {
@@ -294,8 +305,8 @@ extension AppModel {
         let name = url.lastPathComponent
         Task { @MainActor in
             do {
-                guard let r = try await vaultOffMain({ try $0.importMandateRows(accountId: acc, rows: parsed.rows) }) else { return }
-                if r.created > 0 { showSidebarRowForNewMandates() }
+                guard let (r, first) = try await saveMandates({ try $0.importMandateRows(accountId: acc, rows: parsed.rows) }) else { return }
+                if first, r.created > 0 { showSidebarRowForFirstMandates() }
                 mandatesVersion += 1
                 var note = String(localized: "„\(name)“: \(r.created) neu, \(r.updated) aktualisiert")
                 if !r.failed.isEmpty {

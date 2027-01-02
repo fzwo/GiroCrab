@@ -56,7 +56,7 @@ Was die Seitenleiste zeigt, steht im Fenster [Ansicht anpassen](ANSICHTEN_UI.md)
 
 Ein Rechtsklick auf freie Fläche, Überschriften, Fußzeile und Zeilen ohne eigenes Menü („Vermögen“, „Geplant“, „Lastschrifteinzug“, „Abos & Verträge“) bietet **Ansicht anpassen …** an und öffnet denselben Reiter.
 
-Die Überschrift „Zahlungen“ verschwindet erst mit ihrer letzten Zeile. Wer „Zahlungen“ ausgeblendet hatte, bevor „Lastschrifteinzug“ ein eigenes Häkchen bekam, sieht weiterhin keine der drei Zeilen. Solange kein Konto ein Mandat hat, zeigt „Lastschrifteinzug“ selbst dasselbe Häkchen: **In der Seitenleiste anzeigen**. Darunter steht dauerhaft der Weg zurück: „Ansicht anpassen“ › „Seitenleiste“. Wer hier ein Mandat anlegt oder importiert, sieht die Zeile wieder; Mandate aus dem Abgleich ändern am Häkchen nichts.
+Die Überschrift „Zahlungen“ verschwindet erst mit ihrer letzten Zeile. Wer „Zahlungen“ ausgeblendet hatte, bevor „Lastschrifteinzug“ ein eigenes Häkchen bekam, sieht weiterhin keine der drei Zeilen. Solange kein Konto ein Mandat hat, zeigt „Lastschrifteinzug“ selbst dasselbe Häkchen: **In der Seitenleiste anzeigen**. Darunter steht dauerhaft der Weg zurück: „Ansicht anpassen“ › „Seitenleiste“. Mit dem ersten Mandat, das hier angelegt oder importiert wird, erscheint die Zeile wieder; weitere Mandate und solche aus dem Abgleich ändern am Häkchen nichts.
 
 Ausblenden ändert nur die Seitenleiste: Auswahl und Filter bleiben, ein eingegebener Suchtext wird geleert. Die Seiten bleiben über die Befehlspalette (⌘K) erreichbar. GiroCrab startet immer mit „Alle Konten“.
 
