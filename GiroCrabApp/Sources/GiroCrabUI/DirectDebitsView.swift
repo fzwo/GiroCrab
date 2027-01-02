@@ -164,12 +164,15 @@ struct DirectDebitsView: View {
             if !shown || known != nil {
                 // the check mark of „Ansicht anpassen“, here too; the line says where to find it once the row is gone
                 VStack(spacing: 6) {
-                    Toggle("In der Seitenleiste anzeigen", isOn: model.sidebarPartBinding(.directDebits))
-                        #if os(macOS)
-                        .toggleStyle(.checkbox)
-                        #endif
-                        .fixedSize()
-                        .disabled(shown && known != model.mandatesVersion) // a reload is under way
+                    let toggle = Toggle("In der Seitenleiste anzeigen", isOn: model.sidebarPartBinding(.directDebits))
+                    ViewThatFits(in: .horizontal) {
+                        toggle.fixedSize()
+                        toggle // large text: the title wraps instead of widening the page
+                    }
+                    #if os(macOS)
+                    .toggleStyle(.checkbox)
+                    #endif
+                    .disabled(shown && known != model.mandatesVersion) // a reload is under way
                     Text("Wieder einblenden: „Ansicht anpassen“ › „Seitenleiste“")
                         .appFont(.caption)
                         .foregroundStyle(Theme.secondary)
