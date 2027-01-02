@@ -376,6 +376,17 @@ fn generated_bookings_add_up_on_two_levels_and_in_others() {
                 for (row, cell) in &want {
                     let sums = row.as_ref().map_or(&got.total, |r| &got.groups[r]);
                     assert_eq!(figures(sums), money_and_bookings(cell), "{row:?} {span:?}");
+                    for (one, other) in [(0, 1), (1, 2), (2, 0)] {
+                        let named = [Figure::Income, Figure::Expenses, Figure::Invested];
+                        let both = [named[one], named[other]];
+                        let ids: HashSet<i64> =
+                            cell[one].iter().chain(&cell[other]).map(|p| p.0).collect();
+                        assert_eq!(
+                            sums.booking_count(&both),
+                            ids.len() as u32,
+                            "{row:?} {both:?}"
+                        );
+                    }
                 }
             }
             let last = &got.spans[5];
