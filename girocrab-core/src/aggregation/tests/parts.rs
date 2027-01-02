@@ -243,6 +243,7 @@ fn several_figures_are_behind_the_expense_side_of_a_group() {
             assert_eq!(spent + invested, parts.len());
             mixed += u32::from(spent > 0 && invested > 0);
             assert_eq!(behind(&[]), []);
+            assert_eq!(behind(&[Figure::Expenses; 2]).len(), spent, "asked twice");
         }
     }
     assert!(mixed > 0);
