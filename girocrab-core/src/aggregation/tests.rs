@@ -115,7 +115,7 @@ impl World {
         let db = self.v.db().unwrap();
         let out = self
             .v
-            .aggregate_bookings(&db, filter, &spans, |e| e.category_id)
+            .aggregate_bookings(&db, filter, &spans, |e| [e.category_id])
             .unwrap();
         out.spans
             .iter()
@@ -449,7 +449,7 @@ fn currencies_are_named_in_upper_case() {
             ..Default::default()
         };
         let db = w.v.db().unwrap();
-        let out = w.v.aggregate_bookings(&db, &filter, &[], |_| ()).unwrap();
+        let out = w.v.aggregate_bookings(&db, &filter, &[], |_| [()]).unwrap();
         out.currency
     };
     assert_eq!(currency(&[]), "EUR");
@@ -701,3 +701,5 @@ fn generated_bookings_add_up_as_the_rules_say() {
         "nothing was netted"
     );
 }
+
+mod levels;

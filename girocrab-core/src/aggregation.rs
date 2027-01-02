@@ -158,7 +158,8 @@ pub(crate) struct Aggregation<K> {
 pub(crate) struct SpanSums<K> {
     /// The whole selection: a booking in several groups counts once.
     pub(crate) total: Sums,
-    /// Only groups with an entry that counts.
+    /// Only groups with an entry that counts. In each a booking counts once, also where its parts
+    /// lie in several groups below it; so the counts of those do not add up to this one.
     pub(crate) groups: HashMap<K, Sums>,
     neutral: Neutral,
     /// Bookings left out because their currency is not the one of the sums (#569), by that
@@ -188,16 +189,25 @@ impl<K> SpanSums<K> {
 }
 
 impl Vault {
-    /// Adds up the entries of `filter`, each in the group `key` names, for every period of
+    /// Adds up the entries of `filter`, each in every group `keys` names, for every period of
     /// `spans`. Each is what its period gives alone, also where they overlap. The dates of
     /// `filter` apply, too; they also limit what is read. A side in `filter` drops entries
     /// before anything is counted, the neutral ones included.
-    pub(crate) fn aggregate_bookings<K: Eq + Hash>(
+    ///
+    /// Several levels: `keys` names the group of each, `[category, subcategory]`. A name that
+    /// means something else below another group has to contain that group. The same key twice
+    /// counts once. A key that is an `Option` belongs in an array as well: alone, its `None` is no
+    /// group at all.
+    ///
+    /// "Others": which groups are left out is known only after a first run. In a second one
+    /// `keys` names one common key for them, and for the rest nothing or what it did before. The
+    /// sums of a single run cannot be added up instead: a split booking would count repeatedly.
+    pub(crate) fn aggregate_bookings<K: Eq + Hash, I: IntoIterator<Item = K>>(
         &self,
         db: &rusqlite::Connection,
         filter: &BookingFilter,
         spans: &[DateSpan<'_>],
-        key: impl Fn(&GroupedEntry<'_>) -> K,
+        keys: impl Fn(&GroupedEntry<'_>) -> I,
     ) -> Result<Aggregation<K>, CoreError> {
         let scope = totals_set(db, filter)?;
         let mut out = Aggregation {
@@ -211,6 +221,7 @@ impl Vault {
         };
         let (mut day, mut at) = (String::new(), Vec::new());
         periods_of(&day, &mut at);
+        let mut named: Vec<K> = Vec::new();
         self.visit_kept_entries(db, filter, |e| {
             if !scope.has(e.account_id) {
                 return;
@@ -235,7 +246,14 @@ impl Vault {
                 sums.neutral.see(e.booking_id, side == KpiSide::Neutral);
                 if side != KpiSide::Neutral {
                     sums.total.add(&e, side);
-                    sums.groups.entry(key(&e)).or_default().add(&e, side);
+                    for key in keys(&e) {
+                        if !named.contains(&key) {
+                            named.push(key);
+                        }
+                    }
+                    for key in named.drain(..) {
+                        sums.groups.entry(key).or_default().add(&e, side);
+                    }
                 }
             }
         })?;

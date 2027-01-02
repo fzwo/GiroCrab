@@ -74,8 +74,8 @@ pub struct BookingGroups {
 
 /// A group while adding up. Unlike `BookingGroupKey` it shares the merchant key with the
 /// class cache, so a booking costs no new string.
-#[derive(PartialEq, Eq, Hash)]
-enum Key {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Key {
     Counterparty(Arc<str>),
     Category { id: i64, direct: bool },
     Uncategorized,
@@ -84,14 +84,14 @@ enum Key {
 
 /// The names and the category tree; only what `by` asks for is read.
 #[derive(Default)]
-struct Lookup {
+pub(crate) struct Lookup {
     /// Parent and name of every live category.
     categories: HashMap<i64, (Option<i64>, String)>,
     accounts: HashMap<i64, String>,
 }
 
 impl Lookup {
-    fn load(db: &rusqlite::Connection, by: BookingGroupBy) -> Result<Self, CoreError> {
+    pub(crate) fn load(db: &rusqlite::Connection, by: BookingGroupBy) -> Result<Self, CoreError> {
         let mut out = Self::default();
         match by {
             BookingGroupBy::Counterparty => {}
@@ -120,7 +120,9 @@ impl Lookup {
         }
     }
 
-    fn category_key(&self, base: Option<i64>, category: Option<i64>) -> Key {
+    /// The level below `base`, without one the top one. An entry has a different key on each level,
+    /// also directly in `base`; only `Uncategorized` is the same on all.
+    pub(crate) fn category_key(&self, base: Option<i64>, category: Option<i64>) -> Key {
         let Some(mut id) = category.filter(|c| self.categories.contains_key(c)) else {
             return Key::Uncategorized;
         };
@@ -212,7 +214,7 @@ impl Vault {
         // the filter has the dates
         let sums = self
             .aggregate_bookings(&db, &filter, &[DateSpan::default()], |e| {
-                lookup.key(by, base, e)
+                [lookup.key(by, base, e)]
             })?
             .spans
             .remove(0);
