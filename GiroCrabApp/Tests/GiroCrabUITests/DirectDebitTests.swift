@@ -246,7 +246,7 @@ final class DirectDebitTests: XCTestCase {
         XCTAssertNil(model.noMandatesVersion)
     }
 
-    /// A mandate created or imported here brings a hidden row back; changing one, or one that arrives by sync, does not.
+    /// The first mandate created or imported here brings a hidden row back; a further one, a change or the sync does not.
     func testTheFirstMandatesBringTheHiddenRowBack() async throws {
         defer { AppDefaults.store.removeObject(forKey: SidebarPart.hiddenKey) }
         func hidden(after step: () async throws -> Void) async rethrows -> Bool {
