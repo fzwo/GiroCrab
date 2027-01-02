@@ -62,6 +62,46 @@ impl DateSpan<'_> {
     }
 }
 
+/// The figures an entry can count in, in one at most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Figure {
+    Income,
+    Expenses,
+    Invested,
+}
+
+/// Counts bookings by the figures their entries are in; the entries of a booking follow each
+/// other. So every choice of figures has its number of different bookings.
+#[derive(Default)]
+struct ByFigures {
+    last: Option<i64>,
+    /// The figures of `last`, a bit each.
+    figures: usize,
+    /// Bookings per combination of figures.
+    counts: [u32; 8],
+}
+
+impl ByFigures {
+    fn add(&mut self, id: i64, figure: Figure) {
+        if self.last != Some(id) {
+            self.last = Some(id);
+            self.figures = 0;
+        } else if self.figures & (1 << figure as usize) != 0 {
+            return;
+        } else {
+            self.counts[self.figures] -= 1;
+        }
+        self.figures |= 1 << figure as usize;
+        self.counts[self.figures] += 1;
+    }
+
+    fn any_of(&self, figures: &[Figure]) -> u32 {
+        let asked = figures.iter().fold(0, |bits, f| bits | 1 << *f as usize);
+        let counts = self.counts.iter().enumerate();
+        counts.filter(|(of, _)| of & asked != 0).map(|c| c.1).sum()
+    }
+}
+
 /// One figure: its money and the bookings it comes from.
 #[derive(Default)]
 pub(crate) struct Measure {
@@ -90,10 +130,16 @@ impl Measure {
     pub(crate) fn sum_cents(&self) -> i64 {
         self.sum
     }
+
+    /// Date and id of its newest booking; `None` if nothing counts in it. The larger one is the
+    /// newest of two measures.
+    pub(crate) fn newest(&self) -> Option<(&str, i64)> {
+        (self.bookings.count > 0).then_some((self.newest.0.as_str(), self.newest.1))
+    }
 }
 
 /// What the entries of a selection add up to. A split booking can be in several measures, so
-/// their counts do not add up to a number of bookings.
+/// their counts do not add up to a number of bookings; `booking_count` has it.
 #[derive(Default)]
 pub(crate) struct Sums {
     pub(crate) income: Measure,
@@ -101,8 +147,7 @@ pub(crate) struct Sums {
     pub(crate) expenses: Measure,
     /// Money put into investments, positive. Sale proceeds are neutral and do not reduce it.
     pub(crate) invested: Measure,
-    /// Bookings in `expenses` or `invested`.
-    outflows: Distinct,
+    bookings: ByFigures,
 }
 
 /// `Sums` of one side.
@@ -116,16 +161,24 @@ impl Sums {
     fn add(&mut self, e: &GroupedEntry<'_>, side: KpiSide) {
         match side {
             KpiSide::Neutral => {}
-            KpiSide::Income => self.income.add(e, e.share),
+            KpiSide::Income => {
+                self.bookings.add(e.booking_id, Figure::Income);
+                self.income.add(e, e.share);
+            }
             KpiSide::Expense => {
-                self.outflows.add(e.booking_id);
-                let measure = match e.flow {
-                    FlowKind::Investment => &mut self.invested,
-                    _ => &mut self.expenses,
+                let (figure, measure) = match e.flow {
+                    FlowKind::Investment => (Figure::Invested, &mut self.invested),
+                    _ => (Figure::Expenses, &mut self.expenses),
                 };
+                self.bookings.add(e.booking_id, figure);
                 measure.add(e, -e.share);
             }
         }
+    }
+
+    /// Bookings with an entry in any of `figures`, each once.
+    pub(crate) fn booking_count(&self, figures: &[Figure]) -> u32 {
+        self.bookings.any_of(figures)
     }
 
     /// The sums as `FlowSide` splits them: what is invested is an expense there.
@@ -135,12 +188,12 @@ impl Sums {
             FlowSide::Income => SideSums {
                 booking_count: self.income.booking_count(),
                 sum_cents: self.income.sum_cents(),
-                newest_booking: self.income.newest.1,
+                newest_booking: self.income.newest().map_or(0, |n| n.1),
             },
             FlowSide::Expenses => SideSums {
-                booking_count: self.outflows.count,
+                booking_count: self.booking_count(&[Figure::Expenses, Figure::Invested]),
                 sum_cents: expenses.sum_cents() + invested.sum_cents(),
-                newest_booking: (&expenses.newest).max(&invested.newest).1,
+                newest_booking: expenses.newest().max(invested.newest()).map_or(0, |n| n.1),
             },
         }
     }

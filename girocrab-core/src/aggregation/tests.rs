@@ -518,6 +518,62 @@ fn accounts_outside_the_totals_count_only_when_asked() {
     }
 }
 
+/// A booking counts once over any choice of measures, in a group, a period and the total.
+#[test]
+fn bookings_of_several_measures_count_once() {
+    use Figure::{Expenses, Income, Invested};
+    let w = world("agg-measures");
+    // back to one it is in already, in one category and in several
+    w.split(
+        "2026-01-05",
+        &[
+            (w.pay, 90_00),
+            (w.food, -10_00),
+            (w.pay, 5_00),
+            (w.food, -1_00),
+        ],
+    );
+    w.split("2026-01-06", &[(w.food, -3_00), (w.funds, -4_00)]);
+    w.split("2026-01-07", &[(w.own, -3_00), (w.own, -4_00)]);
+    w.book("2026-01-08", -5_00, w.food);
+    let later = w.book("2026-02-01", 7_00, w.pay);
+    let earlier = w.book("2026-01-31", -7_00, w.food);
+
+    let spans = [("2026-01-01", "2026-01-31"), ("2026-01-06", "2026-02-28")];
+    let spans = spans.map(|(from, to)| DateSpan { from, to });
+    let (db, all) = (w.v.db().unwrap(), BookingFilter::default());
+    let out =
+        w.v.aggregate_bookings(&db, &all, &spans, |e| e.category_id == Some(w.own));
+    let out = out.unwrap().spans;
+    let choices: [(&[Figure], [u32; 2]); 8] = [
+        (&[], [0, 0]),
+        (&[Income], [1, 1]),
+        (&[Expenses], [4, 3]),
+        (&[Invested], [1, 1]),
+        (&[Income, Expenses], [4, 4]),
+        (&[Income, Invested], [2, 2]),
+        (&[Invested, Expenses, Expenses], [4, 3]),
+        (&[Income, Expenses, Invested], [4, 4]),
+    ];
+    for (figures, want) in choices {
+        let of_total = [0, 1].map(|i| out[i].total.booking_count(figures));
+        let of_group = [0, 1].map(|i| out[i].groups[&false].booking_count(figures));
+        assert_eq!((of_total, of_group), (want, want), "{figures:?}");
+    }
+    let newest = |i: usize| {
+        let t = &out[i].total;
+        [&t.income, &t.expenses].map(|m| m.newest().map(|n| n.1))
+    };
+    assert_eq!(newest(1), [Some(later), Some(earlier)]);
+    let food =
+        w.v.aggregate_bookings(&db, &all, &spans, |e| e.category_id)
+            .unwrap();
+    let food = &food.spans[0].groups[&Some(w.food)];
+    assert_eq!(food.expenses.newest(), Some(("2026-01-31", earlier)));
+    assert_eq!(food.income.newest(), None);
+    assert_eq!(food.income.booking_count(), 0);
+}
+
 /// What the rules say a generated entry is: booking, day, category, cents, currency.
 struct Made {
     id: i64,
@@ -533,6 +589,17 @@ impl Made {
     }
 }
 
+/// Which measure an entry is in, and its cents there.
+fn measure(w: &World, m: &Made) -> Option<(usize, i64)> {
+    match m.category {
+        c if c == w.pay => Some((0, m.cents)),
+        c if c == w.food || c == w.fun => Some((1, -m.cents)),
+        c if c == w.loan && m.cents < 0 => Some((1, -m.cents)),
+        c if c == w.funds && m.cents < 0 => Some((2, -m.cents)),
+        _ => None,
+    }
+}
+
 /// The sums of one period from the generated entries, without the code under test.
 fn expected(w: &World, made: &[Made], from: &str, to: &str) -> Shown {
     let mut out = Shown::default();
@@ -540,13 +607,7 @@ fn expected(w: &World, made: &[Made], from: &str, to: &str) -> Shown {
         made.iter()
             .filter(|m| (from..=to).contains(&m.day.as_str()))
     };
-    let measure = |m: &Made| match m.category {
-        c if c == w.pay => Some((0, m.cents)),
-        c if c == w.food || c == w.fun => Some((1, -m.cents)),
-        c if c == w.loan && m.cents < 0 => Some((1, -m.cents)),
-        c if c == w.funds && m.cents < 0 => Some((2, -m.cents)),
-        _ => None,
-    };
+    let measure = |m: &Made| measure(w, m);
     let count = |keep: &dyn Fn(&Made) -> bool| -> u32 {
         let ids: HashSet<i64> = inside().filter(|m| keep(m)).map(|m| m.id).collect();
         ids.len() as u32
@@ -652,6 +713,27 @@ fn generated_bookings_add_up_as_the_rules_say() {
     let got = w.check(&all, &spans);
     for (sums, (from, to)) in got.iter().zip(spans) {
         assert_eq!(*sums, expected(&w, &made, from, to), "{from}..{to}");
+    }
+    let db = w.v.db().unwrap();
+    let dated = spans.map(|(from, to)| DateSpan { from, to });
+    let out = w.v.aggregate_bookings(&db, &all, &dated, |_| ()).unwrap();
+    drop(db);
+    for (sums, (from, to)) in out.spans.iter().zip(spans) {
+        for choice in 0..8 {
+            let figures = [Figure::Income, Figure::Expenses, Figure::Invested];
+            let asked: Vec<_> = (0..3).filter(|at| choice & (1 << at) != 0).collect();
+            let figures: Vec<_> = asked.iter().map(|at| figures[*at]).collect();
+            let of_measure = made.iter().filter(|m| {
+                let is_inside = (from..=to).contains(&m.day.as_str());
+                is_inside && m.is_euro() && measure(&w, m).is_some_and(|x| asked.contains(&x.0))
+            });
+            let ids: HashSet<i64> = of_measure.map(|m| m.id).collect();
+            assert_eq!(
+                sums.total.booking_count(&figures),
+                ids.len() as u32,
+                "{asked:?}"
+            );
+        }
     }
     let last = &got[7];
     assert!(last.total.iter().all(|f| f.0 != 0 && f.1 > 20), "{last:?}");
