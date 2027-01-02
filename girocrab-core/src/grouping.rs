@@ -120,8 +120,9 @@ impl Lookup {
         }
     }
 
-    /// The level below `base`, without one the top one. An entry has a different key on each level,
-    /// also directly in `base`; only `Uncategorized` is the same on all.
+    /// The level below `base`, which has to be above `category` or be it; without one the top level.
+    /// The top level and the one below differ for every category, also for one directly in `base`
+    /// (`direct`). Deeper levels can repeat a key, and `Uncategorized` is the same on all.
     pub(crate) fn category_key(&self, base: Option<i64>, category: Option<i64>) -> Key {
         let Some(mut id) = category.filter(|c| self.categories.contains_key(c)) else {
             return Key::Uncategorized;
