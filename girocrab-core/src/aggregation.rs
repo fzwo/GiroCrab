@@ -328,7 +328,7 @@ impl Vault {
     /// and their different bookings are its count (`Sums::booking_count`).
     ///
     /// Pass the same `keys` and `filter` as for the number, for "others" those of the second run:
-    /// with others the list is a different or an empty one, without an error. Entries of one
+    /// with different ones the list is wrong or empty, without an error. Entries of one
     /// booking follow each other, otherwise in no set order.
     #[cfg_attr(
         not(test),
