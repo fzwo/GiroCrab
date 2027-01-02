@@ -36,13 +36,14 @@ final class WealthCardRowsTests: XCTestCase {
     private func lists(_ page: DrawnPage, x: Int, _ look: Look) -> (rows: [[Ground]], lines: Int) {
         let canvas = look.appearance == .aqua ? Theme.canvasSpec.light : Theme.canvasSpec.dark
         let strip = look.appearance == .aqua ? Theme.surfaces(look.style).dayBand.light : Theme.surfaces(look.style).dayBand.dark
-        var cards: [(rows: [Ground], lines: Int)] = [([], 0)], run = 0, last: Ground?, gap = 0, inHead = false, belowHead = false
+        var cards: [(rows: [Ground], lines: Int)] = [([], 0)], run = 0, last: Ground?, gap = 0, strips = 0, belowHead = false
         for y in 0..<page.height {
             let ground: Ground? = page.has(look.card, x, y) ? .plain : page.has(look.tint, x, y) ? .tint : nil
             if page.has(canvas, x, y) {
-                cards.append(([], 0)); (run, last, gap, inHead, belowHead) = (0, nil, 0, false, false)
+                cards.append(([], 0)); (run, last, gap, strips, belowHead) = (0, nil, 0, 0, false)
             } else if !belowHead {
-                if page.has(strip, x, y) { inHead = true } else if inHead { belowHead = true }
+                // a run, not a mixed point of the rounded corner
+                if page.has(strip, x, y) { strips += 1 } else if strips >= 12 { belowHead = true } else { strips = 0 }
             } else if let ground {
                 if let last, last != ground, (1...2).contains(gap) { cards[cards.count - 1].lines += 1 }
                 run = ground == last ? run + 1 : 1
@@ -114,7 +115,8 @@ final class WealthCardRowsTests: XCTestCase {
         page.window.orderFront(nil)
         let middle = page.width / 2
         let y = try await page.wait { page in
-            (0..<page.height - 20).first { y in (y...y + 20).allSatisfy { page.has(look.tint, middle, $0) } }
+            // below a plain row, not the head strip
+            (1..<page.height - 20).first { y in page.has(look.card, middle, y - 1) && (y...y + 20).allSatisfy { page.has(look.tint, middle, $0) } }
         }
         for x in [middle, inside, page.width - 1 - inside] {
             model.sidebarSelection = .wealth
