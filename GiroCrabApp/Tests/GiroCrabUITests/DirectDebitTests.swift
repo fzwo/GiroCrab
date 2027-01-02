@@ -45,9 +45,17 @@ final class DirectDebitTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = host
         defer { window.close() }
+        /// The rows of an AppKit list know only the older attributes.
+        func read(_ key: String, _ attribute: NSAccessibility.Attribute, of element: NSObject) -> Any? {
+            if element.responds(to: NSSelectorFromString(key)) { return element.value(forKey: key) }
+            let older = NSSelectorFromString("accessibilityAttributeValue:")
+            guard element.responds(to: older) else { return nil }
+            return element.perform(older, with: attribute.rawValue)?.takeUnretainedValue()
+        }
         func texts(_ element: NSObject) -> [String] {
-            ["accessibilityLabel", "accessibilityValue"].compactMap { element.value(forKey: $0) as? String }
-                + (element.value(forKey: "accessibilityChildren") as? [NSObject] ?? []).flatMap(texts)
+            [read("accessibilityLabel", .description, of: element), read("accessibilityValue", .value, of: element),
+             read("accessibilityTitle", .title, of: element)].compactMap { $0 as? String }
+                + (read("accessibilityChildren", .children, of: element) as? [NSObject] ?? []).flatMap(texts)
         }
         var all = ""
         for _ in 0..<60 where !all.contains(text) {
