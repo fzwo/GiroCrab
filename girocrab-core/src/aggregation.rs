@@ -226,10 +226,6 @@ impl Sums {
 /// What `Vault::aggregate_bookings` adds up.
 pub(crate) struct Aggregation<K> {
     /// The only currency added up (`net_currency`), in upper case; the same for every period.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "for the reports; remove with them")
-    )]
     pub(crate) currency: String,
     /// Bookings of any period that count nowhere with any entry: once, however many periods they
     /// are in. One in no period is not among them.
@@ -293,11 +289,14 @@ impl Vault {
         spans: &[DateSpan<'_>],
         keys: impl Fn(&GroupedEntry<'_>) -> I,
     ) -> Result<Aggregation<K>, CoreError> {
-        let mut sums: Vec<SpanSums<K>> = spans.iter().map(|_| SpanSums::new()).collect();
-        let mut neutral = Neutral::default();
+        let mut out = Aggregation {
+            currency: String::new(),
+            neutral: Neutral::default(),
+            spans: spans.iter().map(|_| SpanSums::new()).collect(),
+        };
         let mut named: Vec<K> = Vec::new();
-        let currency = self.visit_roles(db, filter, spans, |i, e, role| {
-            let sums = &mut sums[i];
+        out.currency = self.visit_roles(db, filter, spans, |i, e, role| {
+            let sums = &mut out.spans[i];
             let is_neutral = match role {
                 Role::OtherCurrency => {
                     let currency = e.currency.to_ascii_uppercase();
@@ -310,7 +309,7 @@ impl Vault {
             };
             sums.neutral.see(e.booking_id, is_neutral);
             // the same entry in the next period changes nothing
-            neutral.see(e.booking_id, is_neutral);
+            out.neutral.see(e.booking_id, is_neutral);
             if let Role::Counted(figure, cents) = role {
                 sums.total.add(e, figure, cents);
                 for key in keys(e) {
@@ -323,11 +322,7 @@ impl Vault {
                 }
             }
         })?;
-        Ok(Aggregation {
-            currency,
-            neutral,
-            spans: sums,
-        })
+        Ok(out)
     }
 
     /// The entries behind one number of `aggregate_bookings`: `figure` of `group` in `span`, of
