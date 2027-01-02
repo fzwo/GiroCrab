@@ -62,12 +62,6 @@ extension AppModel {
         if part == .accountTools, !shown { sidebarAccountSearch = "" }
     }
 
-    /// The offer of the page without mandates; the page stays open.
-    func hideDirectDebitsFromSidebar() {
-        setShownInSidebar(.directDebits, false)
-        showToast(String(localized: "Ausgeblendet. Wieder einblenden: „Ansicht anpassen“ › „Seitenleiste“"))
-    }
-
     /// A running search keeps its field also in a view that hides it: no account stays out of the list unseen.
     func showsAccountSearch(open: Bool) -> Bool {
         isSidebarAccountSearching || (showsInSidebar(.accountTools) && open)

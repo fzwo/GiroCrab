@@ -37,10 +37,10 @@ final class DirectDebitTests: XCTestCase {
     }
 
     /// What the page tells assistive programs, once `text` is in it: `DrawnContent` shows no content of a scroll view.
-    private func said(until text: String) -> String {
+    private func said(until text: String, by view: some View) -> String {
         assistive(true)
         defer { assistive(false) }
-        let host = NSHostingView(rootView: DirectDebitsView().environment(model))
+        let host = NSHostingView(rootView: view.environment(model))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
@@ -62,7 +62,7 @@ final class DirectDebitTests: XCTestCase {
         model.sidebarSelection = .directDebits
         await model.reloadMandates()
         let why = "Abbuchungen vom eigenen Konto"
-        let filled = said(until: "Jan Muster")
+        let filled = said(until: "Jan Muster", by: DirectDebitsView())
         XCTAssertTrue(filled.contains("Jan Muster"), filled)
         XCTAssertTrue(filled.contains(model.title), filled)
         XCTAssertFalse(filled.contains(why))
@@ -71,7 +71,7 @@ final class DirectDebitTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
             await model.reloadMandates()
         }
-        let empty = said(until: "Lege ein Mandat an")
+        let empty = said(until: "Lege ein Mandat an", by: DirectDebitsView())
         XCTAssertTrue(empty.contains(model.title), empty)
         for text in ["Keine Mandate", "lassen sich fällige Beträge von anderen Konten einziehen", why, "Lege ein Mandat an"] {
             XCTAssertTrue(empty.contains(text), "\(text) fehlt in \(empty)")
@@ -166,17 +166,40 @@ final class DirectDebitTests: XCTestCase {
         wait { model.mandates.isEmpty && find("Keine Mandate", in: host) != nil }
         XCTAssertNotNil(find("Keine Mandate", in: host))
         XCTAssertNil(find("Aus der Seitenleiste ausblenden", in: host), "another account has mandates")
+        XCTAssertNil(find("Wieder einblenden: „Ansicht anpassen“ › „Seitenleiste“", in: host), "no button, no line")
         for mandate in try vault.listMandates(accountId: nil) { try vault.deleteMandate(id: mandate.id) }
         model.mandatesVersion += 1
         wait { model.noMandatesVersion == model.mandatesVersion }
+        // the way back stands there before and after the click, and nothing moves
+        let hint = "Wieder einblenden: „Ansicht anpassen“ › „\(ViewTab.sidebar.title)“"
+        func place(_ text: String) throws -> CGRect {
+            wait { find(text, in: host) != nil }
+            return try XCTUnwrap(XCTUnwrap(find(text, in: host), text).value(forKey: "accessibilityFrame") as? NSValue).rectValue
+        }
+        let (button, line) = (try place("Aus der Seitenleiste ausblenden"), try place(hint))
+        XCTAssertGreaterThan(line.width, 0)
         try press("Aus der Seitenleiste ausblenden")
         XCTAssertFalse(model.showsInSidebar(.directDebits))
         XCTAssertTrue(model.showsInSidebar(.payments))
         XCTAssertEqual(model.mainColumn, .directDebits)
-        XCTAssertTrue(try XCTUnwrap(model.toast).contains("Ansicht anpassen"))
+        let after = try place("In der Seitenleiste anzeigen")
+        XCTAssertEqual(after.midX, button.midX, accuracy: 1)
+        XCTAssertEqual(after.minY, button.minY, accuracy: 0.5)
+        XCTAssertEqual(try place(hint), line)
         try press("In der Seitenleiste anzeigen")
         XCTAssertTrue(model.showsInSidebar(.directDebits))
         XCTAssertEqual(model.mainColumn, .directDebits)
+    }
+
+    /// The tab the page names for showing its row again has the check mark for it.
+    func testTheNamedTabHasTheCheckMark() {
+        model.viewTab = .list
+        let other = said(until: "Kategorie in Buchungen", by: ViewCustomizeWindow())
+        XCTAssertTrue(other.contains("Kategorie in Buchungen"), other)
+        XCTAssertFalse(other.contains("Lastschrifteinzug"), other)
+        model.viewTab = .sidebar
+        let sidebar = said(until: "Lastschrifteinzug", by: ViewCustomizeWindow())
+        XCTAssertTrue(sidebar.contains("Lastschrifteinzug"), sidebar)
     }
 
     /// The page shows one account, the row stands for all: a mandate elsewhere, also an inactive one, rules out the offer

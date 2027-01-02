@@ -143,16 +143,23 @@ struct DirectDebitsView: View {
                 Button("Importieren …") { showImporter = true }
             }
             .fixedSize(horizontal: false, vertical: true)
-            // after the click the same button brings the row back
-            Group {
-                if !model.showsInSidebar(.directDebits) {
-                    Button("In der Seitenleiste anzeigen") { model.setShownInSidebar(.directDebits, true) }
-                } else if let known = model.noMandatesVersion {
-                    Button("Aus der Seitenleiste ausblenden") { model.hideDirectDebitsFromSidebar() }
-                        .disabled(known != model.mandatesVersion) // a reload is under way
+            let shown = model.showsInSidebar(.directDebits), known = model.noMandatesVersion
+            if !shown || known != nil {
+                // after the click the same button brings the row back; the line stands there all along, so nothing moves
+                let title: LocalizedStringKey = shown ? "Aus der Seitenleiste ausblenden" : "In der Seitenleiste anzeigen"
+                VStack(spacing: 6) {
+                    Button(title) { model.setShownInSidebar(.directDebits, !shown) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(shown && known != model.mandatesVersion) // a reload is under way
+                    Text("Wieder einblenden: „Ansicht anpassen“ › „Seitenleiste“")
+                        .appFont(.caption)
+                        .foregroundStyle(Theme.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.horizontal, ViewLayout.controlInset)
             }
-            .buttonStyle(.borderless)
         }
         .fixedSize(horizontal: false, vertical: true)
     }

@@ -8412,17 +8412,6 @@
         }
       }
     },
-    "Ausgeblendet. Wieder einblenden: „Ansicht anpassen“ › „Seitenleiste“" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hidden. To show it again: “Customize View” › “Sidebar”"
-          }
-        }
-      }
-    },
     "Ausgeblendete Seite öffnen" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -46561,6 +46550,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Again"
+          }
+        }
+      }
+    },
+    "Wieder einblenden: „Ansicht anpassen“ › „Seitenleiste“" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To show it again: “Customize View” › “Sidebar”"
           }
         }
       }
