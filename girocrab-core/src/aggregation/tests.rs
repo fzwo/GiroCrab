@@ -703,3 +703,4 @@ fn generated_bookings_add_up_as_the_rules_say() {
 }
 
 mod levels;
+mod parts;

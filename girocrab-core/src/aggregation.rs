@@ -1,6 +1,7 @@
 //! Adds up the bookings of a filter per period and group: which entries count, as what and in
-//! which currency, and how many bookings they come from. The periods, what a group is, its name
-//! and the order of the groups are the caller's (`grouping.rs`).
+//! which currency, and how many bookings they come from; and names the entries behind a number.
+//! The periods, what a group is, its name and the order of the groups are the caller's
+//! (`grouping.rs`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
@@ -62,6 +63,45 @@ impl DateSpan<'_> {
     }
 }
 
+/// The figures an entry can count in, in one at most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Figure {
+    Income,
+    Expenses,
+    Invested,
+}
+
+/// What an entry is in the sums.
+#[derive(Clone, Copy)]
+enum Role {
+    /// Left out: not in the currency of the sums.
+    OtherCurrency,
+    Neutral,
+    /// In this figure, with the cents it adds.
+    Counted(Figure, i64),
+}
+
+impl Role {
+    fn of(e: &GroupedEntry<'_>) -> Self {
+        match (kpi_side(e.flow, e.share), e.flow) {
+            (KpiSide::Neutral, _) => Self::Neutral,
+            (KpiSide::Income, _) => Self::Counted(Figure::Income, e.share),
+            (KpiSide::Expense, FlowKind::Investment) => Self::Counted(Figure::Invested, -e.share),
+            (KpiSide::Expense, _) => Self::Counted(Figure::Expenses, -e.share),
+        }
+    }
+}
+
+/// An entry behind a number (`Vault::counted_parts`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CountedPart {
+    pub(crate) booking_id: i64,
+    /// Empty: the whole booking.
+    pub(crate) part_uuid: String,
+    /// Its share with the sign it has in the number: spending is positive, a refund negative.
+    pub(crate) cents: i64,
+}
+
 /// One figure: its money and the bookings it comes from.
 #[derive(Default)]
 pub(crate) struct Measure {
@@ -113,18 +153,15 @@ pub(crate) struct SideSums {
 }
 
 impl Sums {
-    fn add(&mut self, e: &GroupedEntry<'_>, side: KpiSide) {
-        match side {
-            KpiSide::Neutral => {}
-            KpiSide::Income => self.income.add(e, e.share),
-            KpiSide::Expense => {
-                self.outflows.add(e.booking_id);
-                let measure = match e.flow {
-                    FlowKind::Investment => &mut self.invested,
-                    _ => &mut self.expenses,
-                };
-                measure.add(e, -e.share);
-            }
+    fn add(&mut self, e: &GroupedEntry<'_>, figure: Figure, cents: i64) {
+        let measure = match figure {
+            Figure::Income => &mut self.income,
+            Figure::Expenses => &mut self.expenses,
+            Figure::Invested => &mut self.invested,
+        };
+        measure.add(e, cents);
+        if figure != Figure::Income {
+            self.outflows.add(e.booking_id);
         }
     }
 
@@ -149,6 +186,10 @@ impl Sums {
 /// What `Vault::aggregate_bookings` adds up.
 pub(crate) struct Aggregation<K> {
     /// The only currency added up (`net_currency`), in upper case; the same for every period.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "for the reports; remove with them")
+    )]
     pub(crate) currency: String,
     /// One for every asked period, in their order.
     pub(crate) spans: Vec<SpanSums<K>>,
@@ -209,11 +250,84 @@ impl Vault {
         spans: &[DateSpan<'_>],
         keys: impl Fn(&GroupedEntry<'_>) -> I,
     ) -> Result<Aggregation<K>, CoreError> {
+        let mut sums: Vec<SpanSums<K>> = spans.iter().map(|_| SpanSums::new()).collect();
+        let mut named: Vec<K> = Vec::new();
+        let currency = self.visit_roles(db, filter, spans, |i, e, role| {
+            let sums = &mut sums[i];
+            let is_neutral = match role {
+                Role::OtherCurrency => {
+                    let currency = e.currency.to_ascii_uppercase();
+                    let bookings = sums.other_currencies.entry(currency).or_default();
+                    bookings.add(e.booking_id);
+                    return;
+                }
+                Role::Neutral => true,
+                Role::Counted(..) => false,
+            };
+            sums.neutral.see(e.booking_id, is_neutral);
+            if let Role::Counted(figure, cents) = role {
+                sums.total.add(e, figure, cents);
+                for key in keys(e) {
+                    if !named.contains(&key) {
+                        named.push(key);
+                    }
+                }
+                for key in named.drain(..) {
+                    sums.groups.entry(key).or_default().add(e, figure, cents);
+                }
+            }
+        })?;
+        Ok(Aggregation {
+            currency,
+            spans: sums,
+        })
+    }
+
+    /// The entries behind one number of `aggregate_bookings`: `figure` of `group` in `span`, of
+    /// the total without a group. Their cents add up to it, and their different bookings are
+    /// its count. `filter` and `keys` are those of the run that gave the number, for "others"
+    /// the second one. Entries of one booking follow each other, otherwise in no set order.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "for the reports; remove with them")
+    )]
+    pub(crate) fn counted_parts<K: Eq, I: IntoIterator<Item = K>>(
+        &self,
+        db: &rusqlite::Connection,
+        filter: &BookingFilter,
+        span: DateSpan<'_>,
+        keys: impl Fn(&GroupedEntry<'_>) -> I,
+        group: Option<&K>,
+        figure: Figure,
+    ) -> Result<Vec<CountedPart>, CoreError> {
+        let mut out = Vec::new();
+        self.visit_roles(db, filter, &[span], |_, e, role| match role {
+            Role::Counted(f, cents)
+                if f == figure && group.is_none_or(|g| keys(e).into_iter().any(|k| k == *g)) =>
+            {
+                out.push(CountedPart {
+                    booking_id: e.booking_id,
+                    part_uuid: e.part_uuid.to_string(),
+                    cents,
+                });
+            }
+            _ => {}
+        })?;
+        Ok(out)
+    }
+
+    /// Calls `visit` with every entry of `filter` that is in the totals, for each of `spans` that
+    /// has its day: the index of the period, the entry and what it is there. Decides alone what
+    /// counts, for the sums and for the entries behind them. Returns the currency of the sums.
+    fn visit_roles(
+        &self,
+        db: &rusqlite::Connection,
+        filter: &BookingFilter,
+        spans: &[DateSpan<'_>],
+        mut visit: impl FnMut(usize, &GroupedEntry<'_>, Role),
+    ) -> Result<String, CoreError> {
         let scope = totals_set(db, filter)?;
-        let mut out = Aggregation {
-            currency: net_currency(db, filter)?.to_ascii_uppercase(),
-            spans: spans.iter().map(|_| SpanSums::new()).collect(),
-        };
+        let currency = net_currency(db, filter)?.to_ascii_uppercase();
         // which periods hold the day of the last entry, looked up again when the day changes
         let periods_of = |day: &str, at: &mut Vec<usize>| {
             at.clear();
@@ -221,43 +335,27 @@ impl Vault {
         };
         let (mut day, mut at) = (String::new(), Vec::new());
         periods_of(&day, &mut at);
-        let mut named: Vec<K> = Vec::new();
         self.visit_kept_entries(db, filter, |e| {
             if !scope.has(e.account_id) {
                 return;
             }
             // also within one account: a loan lists rates paid in another currency
-            let is_other =
-                !e.currency.is_empty() && !e.currency.eq_ignore_ascii_case(&out.currency);
-            let side = kpi_side(e.flow, e.share);
+            let is_other = !e.currency.is_empty() && !e.currency.eq_ignore_ascii_case(&currency);
+            let role = if is_other {
+                Role::OtherCurrency
+            } else {
+                Role::of(&e)
+            };
             if day != e.date {
                 day.clear();
                 day.push_str(e.date);
                 periods_of(&day, &mut at);
             }
             for &i in &at {
-                let sums = &mut out.spans[i];
-                if is_other {
-                    let currency = e.currency.to_ascii_uppercase();
-                    let bookings = sums.other_currencies.entry(currency).or_default();
-                    bookings.add(e.booking_id);
-                    continue;
-                }
-                sums.neutral.see(e.booking_id, side == KpiSide::Neutral);
-                if side != KpiSide::Neutral {
-                    sums.total.add(&e, side);
-                    for key in keys(&e) {
-                        if !named.contains(&key) {
-                            named.push(key);
-                        }
-                    }
-                    for key in named.drain(..) {
-                        sums.groups.entry(key).or_default().add(&e, side);
-                    }
-                }
+                visit(i, &e, role);
             }
         })?;
-        Ok(out)
+        Ok(currency)
     }
 }
 

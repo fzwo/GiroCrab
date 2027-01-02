@@ -2008,6 +2008,7 @@ impl Vault {
             let text = |i| row.get_ref(i)?.as_str().map_err(rusqlite::Error::from);
             let entry = GroupedEntry {
                 booking_id,
+                part_uuid: "",
                 account_id: row.get(1)?,
                 date: text(2)?,
                 currency: text(3)?,
@@ -2034,6 +2035,7 @@ impl Vault {
                     {
                         if let Some(flow) = class.part_flow(&p.uuid) {
                             keep(GroupedEntry {
+                                part_uuid: &p.uuid,
                                 category_id: p.category_id,
                                 flow,
                                 share: p.share,
@@ -2052,6 +2054,8 @@ impl Vault {
 #[derive(Clone, Copy)]
 pub(crate) struct GroupedEntry<'a> {
     pub(crate) booking_id: i64,
+    /// Empty: the whole booking.
+    pub(crate) part_uuid: &'a str,
     pub(crate) account_id: i64,
     pub(crate) date: &'a str,
     pub(crate) currency: &'a str,
