@@ -166,15 +166,17 @@ extension AppModel {
         let defaults = AppDefaults.store, key = SidebarPart.noMandatesKey
         // by name: the folder of an iPhone app changes with an update
         let vault = URL(fileURLWithPath: file).lastPathComponent
-        let hadNone = defaults.string(forKey: key) == vault
+        var without = defaults.stringArray(forKey: key) ?? []
+        let hadNone = without.contains(vault)
         if !any {
-            if !hadNone { defaults.set(vault, forKey: key) }
+            if !hadNone { defaults.set(without + [vault], forKey: key) }
         } else if hadNone {
-            defaults.removeObject(forKey: key)
             if hiddenSidebarParts.contains(.directDebits) { setShownInSidebar(.directDebits, true) }
             #if os(macOS)
             ViewSets().showInOtherView(.directDebits)
             #endif
+            without.removeAll { $0 == vault }
+            defaults.set(without, forKey: key)
         }
     }
 

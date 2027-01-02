@@ -246,6 +246,21 @@ final class DirectDebitTests: XCTestCase {
         XCTAssertNil(model.noMandatesVersion)
     }
 
+    /// Each vault has its own first mandate: another one opened in between, like the demo, does not use it up.
+    func testEveryVaultHasItsOwnFirstMandate() {
+        defer { for key in [SidebarPart.hiddenKey, SidebarPart.noMandatesKey] { AppDefaults.store.removeObject(forKey: key) } }
+        func shows(_ vault: String, any: Bool) -> Bool {
+            model.setShownInSidebar(.directDebits, false)
+            model.showSidebarRowForFirstMandate(in: "/tmp/\(vault)", any: any)
+            return model.showsInSidebar(.directDebits)
+        }
+        XCTAssertFalse(shows("own.vault", any: false))
+        XCTAssertFalse(shows("demo.vault", any: false))
+        XCTAssertTrue(shows("own.vault", any: true))
+        XCTAssertFalse(shows("own.vault", any: true), "only once")
+        XCTAssertTrue(shows("demo.vault", any: true))
+    }
+
     /// The first mandate brings a hidden row back, whatever brought it; a further one or a change does not.
     func testTheFirstMandatesBringTheHiddenRowBack() async throws {
         defer { for key in [SidebarPart.hiddenKey, SidebarPart.noMandatesKey] { AppDefaults.store.removeObject(forKey: key) } }
