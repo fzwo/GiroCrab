@@ -22,7 +22,11 @@ enum SidebarPart: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static func loadHidden(_ defaults: UserDefaults = AppDefaults.store) -> Set<SidebarPart> {
-        Set((defaults.stringArray(forKey: hiddenKey) ?? []).flatMap { name -> [SidebarPart] in
+        parts(defaults.stringArray(forKey: hiddenKey) ?? [])
+    }
+
+    static func parts(_ stored: [String]) -> Set<SidebarPart> {
+        Set(stored.flatMap { name -> [SidebarPart] in
             // stored before „Lastschrifteinzug“ had its own switch: all three rows were off
             name == "payments" ? [.payments, .directDebits] : SidebarPart(rawValue: name).map { [$0] } ?? []
         })

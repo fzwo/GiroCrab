@@ -77,6 +77,20 @@ struct ViewSets {
         load(mode)
     }
 
+    /// Shows a sidebar row in the view that is not active, too. One never opened keeps what it starts with.
+    func showInOtherView(_ part: SidebarPart) {
+        var sets = savedSets
+        for mode in ViewMode.allCases where mode != active {
+            guard var values = sets[mode.rawValue] as? [String: Any],
+                  let stored = values[SidebarPart.hiddenKey] as? [String] else { continue }
+            let hidden = SidebarPart.parts(stored)
+            guard hidden.contains(part) else { continue }
+            values[SidebarPart.hiddenKey] = hidden.subtracting([part]).map(\.rawValue).sorted()
+            sets[mode.rawValue] = values
+            defaults.set(sets, forKey: Self.setsKey)
+        }
+    }
+
     private var savedSets: [String: Any] { defaults.dictionary(forKey: Self.setsKey) ?? [:] }
 
     private func load(_ mode: ViewMode) {

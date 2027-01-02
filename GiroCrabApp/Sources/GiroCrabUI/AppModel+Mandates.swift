@@ -172,6 +172,9 @@ extension AppModel {
         } else if hadNone {
             defaults.removeObject(forKey: key)
             if hiddenSidebarParts.contains(.directDebits) { setShownInSidebar(.directDebits, true) }
+            #if os(macOS)
+            ViewSets().showInOtherView(.directDebits)
+            #endif
         }
     }
 

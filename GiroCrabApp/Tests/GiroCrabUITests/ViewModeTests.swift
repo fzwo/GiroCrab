@@ -318,6 +318,31 @@ final class ViewModeTests: XCTestCase {
         XCTAssertFalse(model.showsAccountSearch(open: true), "gone with the search")
     }
 
+    /// The first mandate of a vault shows „Lastschrifteinzug“ again in both views, one of another vault in none.
+    func testTheFirstMandateShowsItsRowInBothViews() {
+        for old in [false, true] { // stored before the row had its own switch
+            let model = makeModel()
+            model.switchView(to: .simple)
+            if old { AppDefaults.store.set(["payments", "wealth"], forKey: SidebarPart.hiddenKey) }
+            model.switchView(to: .advanced)
+            model.setShownInSidebar(.directDebits, false)
+
+            model.showSidebarRowForFirstMandate(in: "/a/own.vault", any: false)
+            model.showSidebarRowForFirstMandate(in: "/a/demo.vault", any: true)
+            XCTAssertFalse(model.showsInSidebar(.directDebits), "another vault")
+            model.showSidebarRowForFirstMandate(in: "/moved/own.vault", any: true)
+            XCTAssertTrue(model.showsInSidebar(.directDebits))
+            model.switchView(to: .simple)
+            XCTAssertTrue(model.showsInSidebar(.directDebits), "the other view")
+            XCTAssertFalse(model.showsInSidebar(.payments), "only this row")
+            XCTAssertEqual(model.showsInSidebar(.wealth), !old)
+
+            model.setShownInSidebar(.directDebits, false)
+            model.showSidebarRowForFirstMandate(in: "/a/own.vault", any: true)
+            XCTAssertFalse(model.showsInSidebar(.directDebits), "only once")
+        }
+    }
+
     func testOnlyAnAppThatNeverRanIsNew() {
         XCTAssertTrue(ViewSets.isNewInstallation(stored: nil, hasVault: false))
         XCTAssertTrue(ViewSets.isNewInstallation(stored: [:], hasVault: false))
