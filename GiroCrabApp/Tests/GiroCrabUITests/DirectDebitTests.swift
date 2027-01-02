@@ -246,9 +246,9 @@ final class DirectDebitTests: XCTestCase {
         XCTAssertNil(model.noMandatesVersion)
     }
 
-    /// The first mandate created or imported here brings a hidden row back; a further one, a change or the sync does not.
+    /// The first mandate brings a hidden row back, whatever brought it; a further one or a change does not.
     func testTheFirstMandatesBringTheHiddenRowBack() async throws {
-        defer { AppDefaults.store.removeObject(forKey: SidebarPart.hiddenKey) }
+        defer { for key in [SidebarPart.hiddenKey, SidebarPart.noMandatesKey] { AppDefaults.store.removeObject(forKey: key) } }
         func hidden(after step: () async throws -> Void) async rethrows -> Bool {
             model.setShownInSidebar(.directDebits, false)
             model.setShownInSidebar(.payments, false)
@@ -285,7 +285,7 @@ final class DirectDebitTests: XCTestCase {
             _ = try vault.saveMandate(id: nil, input: draft("M-SYNC").input)
             model.reloadAllInBackground()
         }
-        XCTAssertTrue(synced, "by sync")
+        XCTAssertTrue(synced, "by sync, beside others")
         let edited = await hidden { model.mandateDraft = MandateDraft(known); model.saveMandateDraft() }
         XCTAssertTrue(edited, "an existing one saved")
         let again = try await hidden { model.importMandateFile(try file("same.csv", csv)) }
@@ -300,16 +300,33 @@ final class DirectDebitTests: XCTestCase {
         XCTAssertTrue(furtherFromCSV, "CSV beside others")
         XCTAssertTrue(try vault.listMandates(accountId: nil).contains { $0.reference == known.reference })
 
-        func deleteAll() throws { for m in try vault.listMandates(accountId: nil) { try vault.deleteMandate(id: m.id) } }
-        try deleteAll()
-        let first = await hidden { model.mandateDraft = draft("M-ERSTES"); model.saveMandateDraft() }
+        func hiddenWithoutMandates(after step: () async throws -> Void) async throws -> Bool {
+            for m in try vault.listMandates(accountId: nil) { try vault.deleteMandate(id: m.id) }
+            model.reloadAllInBackground()
+            await settle()
+            return try await hidden(after: step)
+        }
+        let first = try await hiddenWithoutMandates { model.mandateDraft = draft("M-ERSTES"); model.saveMandateDraft() }
         XCTAssertFalse(first, "first one created")
-        try deleteAll()
-        let fromCSV = try await hidden { model.importMandateFile(try file("new.csv", csv)) }
+        let fromCSV = try await hiddenWithoutMandates { model.importMandateFile(try file("new.csv", csv)) }
         XCTAssertFalse(fromCSV, "CSV")
-        try deleteAll()
-        let fromXML = try await hidden { model.importMandateFile(try file("new.xml", xml)) }
+        let fromXML = try await hiddenWithoutMandates { model.importMandateFile(try file("new.xml", xml)) }
         XCTAssertFalse(fromXML, "pain.008")
+        let fromSync = try await hiddenWithoutMandates {
+            _ = try vault.saveMandate(id: nil, input: draft("M-ABGLEICH").input)
+            model.reloadAllInBackground()
+        }
+        XCTAssertFalse(fromSync, "by sync")
+        let inactive = try await hiddenWithoutMandates {
+            var resting = draft("M-RUHT")
+            resting.active = false
+            _ = try vault.saveMandate(id: nil, input: resting.input)
+            model.reloadAllInBackground()
+        }
+        XCTAssertFalse(inactive, "an inactive one")
+        // hidden again on purpose beside it: stays
+        let hiddenAgain = await hidden { model.mandatesVersion += 1 }
+        XCTAssertTrue(hiddenAgain)
     }
 
     func testInactiveMandateSelectionKeepsTheReturnWarningLegible() async throws {

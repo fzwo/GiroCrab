@@ -94,14 +94,17 @@ extension AppModel {
         Task { [weak self] in
             guard let self,
                   let r = try? await self.vaultOffMain({ v in
-                      (Int(try v.countPlannedPayments()), Int(try v.countActiveMandates()), Int(try v.unseenDocumentCount()),
-                       Set(try v.documentAccountIds()))
+                      let active = Int(try v.countActiveMandates())
+                      return (Int(try v.countPlannedPayments()), active, Int(try v.unseenDocumentCount()),
+                              Set(try v.documentAccountIds()), v.filePath(),
+                              try active > 0 || !v.listMandates(accountId: nil).isEmpty)
                   }) else { return }
             guard self.sidebarCountsGeneration == generation else { return }
             if self.plannedCount != r.0 { self.plannedCount = r.0 }
             if self.mandateCount != r.1 { self.mandateCount = r.1 }
             if self.unseenDocumentCount != r.2 { self.unseenDocumentCount = r.2 }
             if self.documentAccountIDs != r.3 { self.documentAccountIDs = r.3 }
+            self.showSidebarRowForFirstMandate(in: r.4, any: r.5)
         }
     }
 
