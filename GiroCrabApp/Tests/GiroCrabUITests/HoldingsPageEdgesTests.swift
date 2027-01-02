@@ -36,7 +36,7 @@ final class HoldingsPageEdgesTests: XCTestCase {
                 if xs.count > page.width / 2 { seen[[xs[0], page.width - 1 - xs[xs.count - 1]], default: 0] += 1 }
             }
             // Head, tinted rows and foot of the table. It loads after the card with the accounts, whose single tinted
-            // row has the same colour but stands further in and is lower than this.
+            // row has the same colour but is lower than this.
             return seen.max { $0.value < $1.value }.flatMap { $0.value > 80 ? ($0.key[0], $0.key[1]) : nil }
         }
         XCTAssertEqual(edges.left, edges.right)
