@@ -1563,7 +1563,6 @@ struct WealthView: View {
                         Text("Keine Daten").appFont(.subheadline).foregroundStyle(Theme.secondary)
                     }
                 }
-                Divider()
             } rows: {
                 ForEach(Array(accounts.sorted { abs($0.balanceCents) > abs($1.balanceCents) }.enumerated()), id: \.element.id) { i, a in
                     Button { model.interactiveSidebarSelection = .account(a.id) } label: {
@@ -1632,7 +1631,6 @@ struct WealthView: View {
                             .appFont(.caption).foregroundStyle(Theme.secondary)
                     }
                 }
-                Divider()
             } rows: {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, p in
                     HStack {
@@ -1933,7 +1931,6 @@ struct WealthView: View {
                         Spacer()
                         classTotal(rows)
                     }
-                    Divider()
                     // every open position in one pass: the sheet steps through them
                     let open = ClassificationEditRequest(entries: group.unclassified ? rows.map { .init(name: $0.name, classification: $0.classification, currency: $0.currency) } : [])
                     if !open.entries.isEmpty {
@@ -1989,7 +1986,7 @@ struct WealthView: View {
     private var incomeCard: some View {
         let inc = activeIncome
         if !inc.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            RowsCard {
                 Text("Erträge und Kosten").appFont(.headline)
                 if let shownDate = activeSnapshot?.date {
                     Text("12 Monate bis \(DateText.medium(shownDate)), aus den Wertpapierumsätzen der Depots.")
@@ -1998,12 +1995,15 @@ struct WealthView: View {
                     Text("Letzte 12 Monate, aus den Wertpapierumsätzen der Depots.")
                         .appFont(.caption).foregroundStyle(Theme.secondary)
                 }
-                Divider()
-                incomeRow("Ausschüttungen", inc.dividendsCents, Theme.inflow)
-                incomeRow("Gebühren", -inc.feesCents, Theme.negative)
-                incomeRow("Steuern", -inc.taxesCents, Theme.negative)
+            } rows: {
+                // a short sum, not a list: no tint
+                VStack(spacing: 8) {
+                    incomeRow("Ausschüttungen", inc.dividendsCents, Theme.inflow)
+                    incomeRow("Gebühren", -inc.feesCents, Theme.negative)
+                    incomeRow("Steuern", -inc.taxesCents, Theme.negative)
+                }
+                .padding(.horizontal, ViewLayout.tableInset).padding(.vertical, 10)
             }
-            .card(padding: 18)
         }
     }
 

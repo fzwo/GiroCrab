@@ -314,7 +314,8 @@ Kachelraster erst hinter „Alle Kategorien“.
 Nur noch in Ansichten außerhalb der Hauptspalten. `.card()` (`Formatting.swift`): `card`-Fläche, Radius 12 pt, Haarlinie, 16 pt Innenabstand
 (`padding:` und `vertical:` überschreibbar). Karten werden nicht in Karten geschachtelt.
 Eine Liste in einer Karte (`RowsCard`, `cardRow`) reicht mit Tönung und Klickfläche bis an den Kartenrand, ohne eigenen Radius; die erste Zeile
-hat die Kartenfläche, jede zweite `Theme.cardRowAlternate`.
+hat die Kartenfläche, jede zweite `Theme.cardRowAlternate`. Titel und Summe stehen im Kopfstreifen (`tableHead`: `dayBand` bis an den Rand, darunter
+eine Haarlinie, 14 pt Innenabstand), demselben wie über den Depot-Tabellen. Karten mit Diagramm behalten ihren Titel auf der Kartenfläche.
 
 ### Navigation
 

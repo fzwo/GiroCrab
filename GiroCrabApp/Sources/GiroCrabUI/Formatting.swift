@@ -271,16 +271,28 @@ extension View {
     func card(padding: CGFloat = 16, vertical: CGFloat? = nil) -> some View { modifier(CardBackground(padding: padding, vertical: vertical)) }
 }
 
-/// A card that ends in a list: the rows (`cardRow`) reach the card's edges and are clipped by its corners, their
-/// content starts and ends where the head does.
+extension View {
+    /// Head of a table and of a list card (`RowsCard`): a strip from edge to edge in the day band's colour, like the
+    /// booking list's day headers, with a line below it.
+    func tableHead() -> some View {
+        VStack(spacing: 0) {
+            frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, ViewLayout.tableInset).padding(.vertical, 8)
+                .background(Theme.dayBand)
+            Rectangle().fill(Theme.border).frame(height: 1)
+        }
+    }
+}
+
+/// A card that is a list: title and total stand in a `tableHead`, the rows (`cardRow`) reach the card's edges and are
+/// clipped by its corners, their content starts and ends where the head's does.
 struct RowsCard<Head: View, Rows: View>: View {
     @ViewBuilder let head: () -> Head
     @ViewBuilder let rows: () -> Rows
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8, content: head)
-                .padding([.horizontal, .top], ViewLayout.rowsCardInset).padding(.bottom, 8)
+            VStack(alignment: .leading, spacing: 8, content: head).tableHead()
             VStack(spacing: 0, content: rows)
         }
         .card(padding: 0)
@@ -292,7 +304,7 @@ extension View {
     /// Row `index` of a `RowsCard`, ground and click area from edge to edge.
     func cardRow(_ index: Int) -> some View {
         frame(maxWidth: .infinity)
-            .padding(.horizontal, ViewLayout.rowsCardInset).padding(.vertical, 7)
+            .padding(.horizontal, ViewLayout.tableInset).padding(.vertical, 7)
             .modifier(TableRowGround(index: index, inCard: true))
             .contentShape(Rectangle())
     }

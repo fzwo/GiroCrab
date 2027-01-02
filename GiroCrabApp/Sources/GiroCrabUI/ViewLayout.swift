@@ -108,8 +108,8 @@ enum ViewLayout {
     /// Shared card spacing so the three cards above the list line up (GitHub #603).
     static let cardPadding: CGFloat = 12
     static let cardSpacing: CGFloat = 8
-    /// Head and row content of a `RowsCard`, as far in as the content of the other cards of Vermögen.
-    static let rowsCardInset: CGFloat = 18
+    /// Head and row content of the depot tables and of a `RowsCard`.
+    static let tableInset: CGFloat = 14
     /// Outer gap between the stacked cards above the booking list (demo banner, header, cashflow, budgets, first day).
     static let cardGap: CGFloat = 4
     /// Gap between the blocks of an asset account view (header, metrics, analysis, content).

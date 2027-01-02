@@ -32,14 +32,17 @@ final class WealthCardRowsTests: XCTestCase {
         return DrawnPage(WealthView(), model, look: look.appearance, style: look.style, contrast: contrast, defaults: defaults, height: 5000)
     }
 
-    /// The row grounds of each list from top to bottom along one column, and how many lines part two of them.
+    /// The row grounds of each list below its head strip from top to bottom along one column, and how many lines part two of them.
     private func lists(_ page: DrawnPage, x: Int, _ look: Look) -> (rows: [[Ground]], lines: Int) {
         let canvas = look.appearance == .aqua ? Theme.canvasSpec.light : Theme.canvasSpec.dark
-        var cards: [(rows: [Ground], lines: Int)] = [([], 0)], run = 0, last: Ground?, gap = 0
+        let strip = look.appearance == .aqua ? Theme.surfaces(look.style).dayBand.light : Theme.surfaces(look.style).dayBand.dark
+        var cards: [(rows: [Ground], lines: Int)] = [([], 0)], run = 0, last: Ground?, gap = 0, inHead = false, belowHead = false
         for y in 0..<page.height {
             let ground: Ground? = page.has(look.card, x, y) ? .plain : page.has(look.tint, x, y) ? .tint : nil
             if page.has(canvas, x, y) {
-                cards.append(([], 0)); (run, last, gap) = (0, nil, 0)
+                cards.append(([], 0)); (run, last, gap, inHead, belowHead) = (0, nil, 0, false, false)
+            } else if !belowHead {
+                if page.has(strip, x, y) { inHead = true } else if inHead { belowHead = true }
             } else if let ground {
                 if let last, last != ground, (1...2).contains(gap) { cards[cards.count - 1].lines += 1 }
                 run = ground == last ? run + 1 : 1

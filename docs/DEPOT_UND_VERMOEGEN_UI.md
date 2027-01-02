@@ -104,7 +104,9 @@ wechseln zwischen `Theme.row` und `Theme.rowAlternate`, mit „Kontrast erhöhen
 **Listen in den Karten von `Vermögen`** (Konten, „Positionen aller Depots“, Anlageklassen; `RowsCard` mit `cardRow`, alle Plattformen):
 Die erste Zeile hat die Fläche der Karte, jede zweite ist getönt (`Theme.cardRowAlternate`: im Hellmodus wie `rowAlternate`, im
 Dunkelmodus dunkler als die Karte). Tönung und Klickfläche reichen bis an den Kartenrand, Text und Beträge stehen auf der Linie des
-Kartenkopfs. Linien gibt es nur mit „Kontrast erhöhen“. „Erträge und Kosten“ ist eine Aufstellung ohne Tönung.
+Kartenkopfs. Linien gibt es nur mit „Kontrast erhöhen“. Titel und Summe, auch Hinweise wie „noch nicht zugeordnet“, stehen im selben
+Kopfstreifen wie die Spaltenköpfe der Depot-Tabellen (`tableHead`). „Erträge und Kosten“ hat den Streifen, aber als kurze Aufstellung keine
+Tönung. Karten mit Diagramm („Zusammensetzung“ samt Legende, Verläufe) haben keinen Streifen.
 
 ## Rechenlogik (rein, getestet)
 

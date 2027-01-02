@@ -165,13 +165,9 @@ struct DepotActivitiesView: View {
                     sortHead(.taxes).frame(width: costW, alignment: .trailing)
                     Color.clear.frame(width: linkW)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                // column row in the day band's colour, like the booking list's day headers
-                .background(Theme.dayBand)
-                Rectangle().fill(Theme.border).frame(height: 1)
+                .tableHead()
             } else {
-                sortMenu
-                Rectangle().fill(Theme.border).frame(height: 1)
+                sortMenu.tableHead()
             }
             LazyVStack(spacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, t in
@@ -213,7 +209,6 @@ struct DepotActivitiesView: View {
             .menuStyle(.borderlessButton).fixedSize()
             Spacer()
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
     }
 
     private func kindText(_ t: SecurityTransaction) -> String { DepotActivities.kindTitle(t) }

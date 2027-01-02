@@ -113,10 +113,7 @@ struct DepotPositionsTable<RowMenu: View>: View {
     var body: some View {
         let wide = wide && tableFits
         return VStack(spacing: 0) {
-            // column and total rows in the day band's colour, like the booking list's day headers
-            Group { if wide { columnHeader } else { narrowHeader } }
-                .background(Theme.dayBand)
-            Rectangle().fill(Theme.border).frame(height: 1)
+            Group { if wide { columnHeader } else { narrowHeader } }.tableHead()
             LazyVStack(spacing: 0) {
                 ForEach(Array(positions.enumerated()), id: \.element.id) { i, p in
                     Group { wide ? AnyView(wideRow(p)) : AnyView(narrowRow(p)) }
@@ -160,7 +157,6 @@ struct DepotPositionsTable<RowMenu: View>: View {
             sortButton("GuV € / %", .gain, alignment: .trailing).frame(width: gainW, alignment: .trailing)
             Color.clear.frame(width: editW, height: 1)
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
     }
 
     private func label(_ title: LocalizedStringKey) -> some View {
@@ -189,7 +185,6 @@ struct DepotPositionsTable<RowMenu: View>: View {
             .menuStyle(.borderlessButton).fixedSize()
             Spacer()
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
     }
 
     private var sortTitle: String {
