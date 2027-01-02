@@ -145,10 +145,11 @@ struct DirectDebitsView: View {
             .fixedSize(horizontal: false, vertical: true)
             // after the click the same button brings the row back
             Group {
-                if model.showsInSidebar(.directDebits) {
-                    Button("Aus der Seitenleiste ausblenden") { model.hideDirectDebitsFromSidebar() }
-                } else {
+                if !model.showsInSidebar(.directDebits) {
                     Button("In der Seitenleiste anzeigen") { model.setShownInSidebar(.directDebits, true) }
+                } else if let known = model.noMandatesVersion {
+                    Button("Aus der Seitenleiste ausblenden") { model.hideDirectDebitsFromSidebar() }
+                        .disabled(known != model.mandatesVersion) // a reload is under way
                 }
             }
             .buttonStyle(.borderless)

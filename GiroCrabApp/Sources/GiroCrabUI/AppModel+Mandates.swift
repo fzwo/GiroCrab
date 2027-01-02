@@ -22,6 +22,7 @@ extension AppModel {
     func reloadMandates() async -> Bool {
         guard let acc = effectiveMandateAccount?.id else {
             mandates = []; creditorID = ""
+            noMandatesVersion = nil
             return true
         }
         let version = mandatesVersion
@@ -29,8 +30,11 @@ extension AppModel {
         let load = mandatesLoad
         guard let r = try? await vaultOffMain({ v in
             (try v.listMandates(accountId: acc), try v.creditorId(accountId: acc), try v.suggestedCreditorId(),
-             try v.openMandateReturns(accountId: acc))
-        }) else { return false }
+             try v.openMandateReturns(accountId: acc), try v.listMandates(accountId: nil).isEmpty)
+        }) else {
+            if load == mandatesLoad { noMandatesVersion = nil }
+            return false
+        }
         guard acc == effectiveMandateAccount?.id, version == mandatesVersion else { return false }
         guard load > mandatesShown else { return true } // a newer load is already shown
         mandatesShown = load
@@ -39,6 +43,7 @@ extension AppModel {
         creditorID = r.1
         suggestedCreditorID = r.2
         openMandateReturns = r.3
+        noMandatesVersion = r.4 ? version : nil
         if let s = selectedMandateID, !mandates.contains(where: { $0.id == s }) { selectedMandateID = nil }
         return true
     }
@@ -155,6 +160,11 @@ extension AppModel {
         mandateDraft = MandateDraft(m)
     }
 
+    /// The user made or imported mandates here: a hidden row comes back. Those that arrive by sync leave it hidden.
+    private func showSidebarRowForNewMandates() {
+        if hiddenSidebarParts.contains(.directDebits) { setShownInSidebar(.directDebits, true) }
+    }
+
     func saveMandateDraft() {
         guard let draft = mandateDraft else { return }
         let input = draft.input
@@ -164,6 +174,7 @@ extension AppModel {
                 guard let saved = try await vaultOffMain({ try $0.saveMandate(id: id, input: input) }) else { return }
                 mandateDraft = nil
                 mandateError = nil
+                if id == nil { showSidebarRowForNewMandates() }
                 selectedMandateID = saved.id
                 mandatesVersion += 1
             } catch {
@@ -239,6 +250,7 @@ extension AppModel {
         Task { @MainActor in
             do {
                 guard let r = try await vaultOffMain({ try $0.importPain008(accountId: acc, xml: xml) }) else { return }
+                if r.created > 0 { showSidebarRowForNewMandates() }
                 mandatesVersion += 1
                 var note = String(localized: "„\(name)“: \(r.created) neu, \(r.updated) aktualisiert")
                 if !r.failed.isEmpty {
@@ -283,6 +295,7 @@ extension AppModel {
         Task { @MainActor in
             do {
                 guard let r = try await vaultOffMain({ try $0.importMandateRows(accountId: acc, rows: parsed.rows) }) else { return }
+                if r.created > 0 { showSidebarRowForNewMandates() }
                 mandatesVersion += 1
                 var note = String(localized: "„\(name)“: \(r.created) neu, \(r.updated) aktualisiert")
                 if !r.failed.isEmpty {
@@ -301,6 +314,7 @@ extension AppModel {
     /// See `dropForms`: these two would come back with the page.
     func dropMandateForms() {
         mandates = []
+        noMandatesVersion = nil
         mandateDraft = nil
         mandateError = nil
         showCollectionSheet = false

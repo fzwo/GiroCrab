@@ -926,6 +926,9 @@ public final class AppModel {
     /// and an older one that ends later must not bring back its list.
     @ObservationIgnored var mandatesLoad = 0
     @ObservationIgnored var mandatesShown = 0
+    /// The `mandatesVersion` in which no account had a mandate, active or not; nil while that is not known (not loaded
+    /// yet, load failed) or one has. Only then the page offers to hide its sidebar row.
+    var noMandatesVersion: Int?
     var creditorID = ""
     var suggestedCreditorID = ""
     var collectionLines: [CollectionLine] = []

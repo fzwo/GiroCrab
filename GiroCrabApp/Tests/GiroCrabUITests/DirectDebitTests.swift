@@ -100,6 +100,16 @@ final class DirectDebitTests: XCTestCase {
     }
 
     #if os(macOS)
+    /// Another account that can collect, without mandates.
+    private func secondDebitAccount() throws -> Int64 {
+        let vault = try XCTUnwrap(model.vault)
+        let id = try XCTUnwrap(try vault.listAccounts().first { $0.iban.isEmpty && !$0.isArchived }?.id)
+        try vault.setAccountKind(accountId: id, kind: .checking)
+        try vault.setAccountIban(accountId: id, iban: "DE93999999990000000001")
+        model.reloadAccounts()
+        return id
+    }
+
     /// „Aus der Seitenleiste ausblenden“ on the page without mandates: the page stays and then offers the way back.
     func testEmptyPageHidesItsSidebarRowAndBringsItBack() throws {
         // What assistive programs set in the running app; without it SwiftUI builds no tree. Not stored anywhere.
@@ -127,7 +137,14 @@ final class DirectDebitTests: XCTestCase {
         }
 
         wait { !model.mandates.isEmpty }
-        for mandate in model.mandates { model.deleteMandate(mandate) }
+        let vault = try XCTUnwrap(model.vault)
+        model.mandateAccountID = try secondDebitAccount()
+        wait { model.mandates.isEmpty && find("Keine Mandate", in: host) != nil }
+        XCTAssertNotNil(find("Keine Mandate", in: host))
+        XCTAssertNil(find("Aus der Seitenleiste ausblenden", in: host), "another account has mandates")
+        for mandate in try vault.listMandates(accountId: nil) { try vault.deleteMandate(id: mandate.id) }
+        model.mandatesVersion += 1
+        wait { model.noMandatesVersion == model.mandatesVersion }
         try press("Aus der Seitenleiste ausblenden")
         XCTAssertFalse(model.showsInSidebar(.directDebits))
         XCTAssertTrue(model.showsInSidebar(.payments))
@@ -136,6 +153,100 @@ final class DirectDebitTests: XCTestCase {
         try press("In der Seitenleiste anzeigen")
         XCTAssertTrue(model.showsInSidebar(.directDebits))
         XCTAssertEqual(model.mainColumn, .directDebits)
+    }
+
+    /// The page shows one account, the row stands for all: a mandate elsewhere, also an inactive one, rules out the offer
+    /// to hide it. So does a list that is not loaded (yet).
+    func testHidingIsOfferedOnlyWhenNoAccountHasAMandate() async throws {
+        let vault = try XCTUnwrap(model.vault)
+        let first = try XCTUnwrap(model.effectiveMandateAccount?.id)
+        let second = try secondDebitAccount()
+        model.mandateAccountID = second
+        XCTAssertNil(model.noMandatesVersion, "nothing loaded yet")
+        let loaded = await model.reloadMandates()
+        XCTAssertTrue(loaded)
+        XCTAssertEqual(model.effectiveMandateAccount?.id, second)
+        XCTAssertTrue(model.mandates.isEmpty)
+        XCTAssertNil(model.noMandatesVersion, "the first account has mandates")
+
+        let mandates = try vault.listMandates(accountId: first)
+        for m in mandates.dropFirst() { try vault.deleteMandate(id: m.id) }
+        var last = MandateDraft(try XCTUnwrap(mandates.first))
+        last.active = false
+        _ = try vault.saveMandate(id: last.id, input: last.input)
+        await model.reloadMandates()
+        XCTAssertNil(model.noMandatesVersion, "an inactive mandate counts")
+
+        try vault.deleteMandate(id: XCTUnwrap(last.id))
+        await model.reloadMandates()
+        XCTAssertEqual(model.noMandatesVersion, model.mandatesVersion)
+        model.mandatesVersion += 1
+        XCTAssertNotEqual(model.noMandatesVersion, model.mandatesVersion, "changed since, not reloaded yet")
+
+        // a load that fails: the vault goes away while it runs
+        let load = model.mandatesLoad
+        let failing = Task { await model.reloadMandates() }
+        while model.mandatesLoad == load { await Task.yield() }
+        model.releaseVaultState()
+        let ok = await failing.value
+        XCTAssertFalse(ok)
+        XCTAssertNil(model.noMandatesVersion)
+    }
+
+    /// A mandate created or imported here brings a hidden row back; changing one, or one that arrives by sync, does not.
+    func testNewMandatesBringTheHiddenRowBack() async throws {
+        defer { AppDefaults.store.removeObject(forKey: SidebarPart.hiddenKey) }
+        func hidden(after step: () async throws -> Void) async rethrows -> Bool {
+            model.setShownInSidebar(.directDebits, false)
+            model.setShownInSidebar(.payments, false)
+            try await step()
+            await settle()
+            XCTAssertNil(model.mandateError, model.mandateError ?? "")
+            XCTAssertFalse(model.showsInSidebar(.payments), "only the row of the mandates")
+            return !model.showsInSidebar(.directDebits)
+        }
+        let vault = try XCTUnwrap(model.vault)
+        await model.reloadMandates()
+        model.sidebarSelection = .directDebits
+        let known = try XCTUnwrap(model.mandates.first)
+        func draft(_ reference: String) -> MandateDraft {
+            var draft = MandateDraft(known)
+            draft.id = nil
+            draft.reference = reference
+            return draft
+        }
+        let file = { (name: String, text: String) in
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-\(name)")
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            self.addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+            return url
+        }
+        let csv = try vault.exportMandatesCsv(accountId: known.accountId)
+        model.openCollection()
+        model.buildCollection(dueDate: Calendar.current.date(byAdding: .day, value: 5, to: Date())!)
+        await settle()
+        let xml = try XCTUnwrap(model.collectionFiles.first).xml
+        model.showCollectionSheet = false
+
+        let synced = try await hidden {
+            _ = try vault.saveMandate(id: nil, input: draft("M-SYNC").input)
+            model.reloadAllInBackground()
+        }
+        XCTAssertTrue(synced, "by sync")
+        let edited = await hidden { model.mandateDraft = MandateDraft(known); model.saveMandateDraft() }
+        XCTAssertTrue(edited, "an existing one saved")
+        let again = try await hidden { model.importMandateFile(try file("same.csv", csv)) }
+        XCTAssertTrue(again, "a file without new ones")
+        XCTAssertNotNil(model.mandateNote)
+
+        let created = await hidden { model.mandateDraft = draft("M-NEU"); model.saveMandateDraft() }
+        XCTAssertFalse(created, "created")
+        for m in try vault.listMandates(accountId: known.accountId) { try vault.deleteMandate(id: m.id) }
+        let fromCSV = try await hidden { model.importMandateFile(try file("new.csv", csv)) }
+        XCTAssertFalse(fromCSV, "CSV")
+        for m in try vault.listMandates(accountId: known.accountId) { try vault.deleteMandate(id: m.id) }
+        let fromXML = try await hidden { model.importMandateFile(try file("new.xml", xml)) }
+        XCTAssertFalse(fromXML, "pain.008")
     }
 
     func testInactiveMandateSelectionKeepsTheReturnWarningLegible() async throws {
