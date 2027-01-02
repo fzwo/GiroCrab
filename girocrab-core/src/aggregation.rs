@@ -226,7 +226,7 @@ pub(crate) struct Aggregation<K> {
     /// The only currency added up (`net_currency`), in upper case; the same for every period.
     pub(crate) currency: String,
     /// Bookings of any period that count nowhere with any entry: once, however many periods they
-    /// are in. One in no period is not among them.
+    /// are in. Those in no period or in a left-out currency are not among them.
     pub(crate) neutral: Neutral,
     /// One for every asked period, in their order.
     pub(crate) spans: Vec<SpanSums<K>>,
