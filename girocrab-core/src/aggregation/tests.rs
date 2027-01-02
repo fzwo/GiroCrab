@@ -574,6 +574,33 @@ fn bookings_of_several_measures_count_once() {
     assert_eq!(food.income.booking_count(), 0);
 }
 
+/// A neutral booking counts once in each period it is in and once over all of them.
+#[test]
+fn a_neutral_booking_in_two_periods_counts_once_over_all() {
+    let w = world("agg-neutral");
+    w.split("2026-01-10", &[(w.own, -3_00), (w.own, -4_00)]);
+    w.book("2026-01-20", 5_00, w.own);
+    w.book("2026-03-01", 5_00, w.own); // in no period
+    w.split("2026-01-10", &[(w.own, -3_00), (w.food, -4_00)]);
+    w.book_on(w.dollar, "USD", "2026-01-10", 9_00, Some(w.own), "");
+    let counts = |spans: &[(&str, &str)]| {
+        let spans: Vec<_> = spans
+            .iter()
+            .map(|&(from, to)| DateSpan { from, to })
+            .collect();
+        let (db, all) = (w.v.db().unwrap(), BookingFilter::default());
+        let out = w.v.aggregate_bookings(&db, &all, &spans, |_| ()).unwrap();
+        let each: Vec<u32> = out.spans.iter().map(|s| s.neutral_count()).collect();
+        (each, out.neutral.count)
+    };
+    let (january, mid) = (("2026-01-01", "2026-01-31"), ("2026-01-05", "2026-01-15"));
+    assert_eq!(counts(&[january, mid]), (vec![2, 1], 2));
+    assert_eq!(counts(&[mid, mid]), (vec![1, 1], 1));
+    assert_eq!(counts(&[("2026-02-01", "2026-02-28")]), (vec![0], 0));
+    assert_eq!(counts(&[]), (vec![], 0));
+    assert_eq!(counts(&[("", "")]), (vec![3], 3));
+}
+
 /// What the rules say a generated entry is: booking, day, category, cents, currency.
 struct Made {
     id: i64,

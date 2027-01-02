@@ -29,10 +29,10 @@ impl Distinct {
 
 /// Counts bookings with neutral entries only; the entries of a booking follow each other.
 #[derive(Default)]
-struct Neutral {
+pub(crate) struct Neutral {
     last: Option<i64>,
     is_counted: bool,
-    count: u32,
+    pub(crate) count: u32,
 }
 
 impl Neutral {
@@ -203,6 +203,9 @@ impl Sums {
 pub(crate) struct Aggregation<K> {
     /// The only currency added up (`net_currency`), in upper case; the same for every period.
     pub(crate) currency: String,
+    /// Bookings of any period that count nowhere with any entry: once, however many periods they
+    /// are in. One in no period is not among them.
+    pub(crate) neutral: Neutral,
     /// One for every asked period, in their order.
     pub(crate) spans: Vec<SpanSums<K>>,
 }
@@ -255,6 +258,7 @@ impl Vault {
         let scope = totals_set(db, filter)?;
         let mut out = Aggregation {
             currency: net_currency(db, filter)?.to_ascii_uppercase(),
+            neutral: Neutral::default(),
             spans: spans.iter().map(|_| SpanSums::new()).collect(),
         };
         // which periods hold the day of the last entry, looked up again when the day changes
@@ -286,6 +290,8 @@ impl Vault {
                     continue;
                 }
                 sums.neutral.see(e.booking_id, side == KpiSide::Neutral);
+                // the same entry in the next period changes nothing
+                out.neutral.see(e.booking_id, side == KpiSide::Neutral);
                 if side != KpiSide::Neutral {
                     sums.total.add(&e, side);
                     sums.groups.entry(key(&e)).or_default().add(&e, side);
