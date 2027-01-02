@@ -128,14 +128,26 @@ struct DirectDebitsView: View {
     }
 
     private var emptyMandates: some View {
-        ContentUnavailableView {
-            Label("Keine Mandate", systemImage: "doc.text")
-        } description: {
-            Text("Hier ziehst du selbst Geld per Lastschrift ein, etwa Mitgliedsbeiträge oder Mieten. Du brauchst dafür eine Gläubiger-ID und eine Vereinbarung mit deiner Bank. Lastschriften, die von deinem Konto abgehen, findest du in den Umsätzen.")
-            Text("Lege ein Mandat an oder importiere eine Mitgliederliste (CSV) oder eine SEPA-Lastschriftdatei.")
-        } actions: {
-            Button("Mandat hinzufügen") { model.newMandate() }
-            Button("Importieren …") { showImporter = true }
+        VStack(spacing: 12) {
+            ContentUnavailableView {
+                Label("Keine Mandate", systemImage: "doc.text")
+            } description: {
+                Text("Hier ziehst du selbst Geld per Lastschrift ein, etwa Mitgliedsbeiträge oder Mieten. Du brauchst dafür eine Gläubiger-ID und eine Vereinbarung mit deiner Bank. Lastschriften, die von deinem Konto abgehen, findest du in den Umsätzen.")
+                Text("Lege ein Mandat an oder importiere eine Mitgliederliste (CSV) oder eine SEPA-Lastschriftdatei.")
+            } actions: {
+                Button("Mandat hinzufügen") { model.newMandate() }
+                Button("Importieren …") { showImporter = true }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            // after the click the same button brings the row back
+            Group {
+                if model.showsInSidebar(.directDebits) {
+                    Button("Aus der Seitenleiste ausblenden") { model.hideDirectDebitsFromSidebar() }
+                } else {
+                    Button("In der Seitenleiste anzeigen") { model.setShownInSidebar(.directDebits, true) }
+                }
+            }
+            .buttonStyle(.borderless)
         }
     }
 

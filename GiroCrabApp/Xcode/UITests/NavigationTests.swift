@@ -247,7 +247,7 @@ final class NavigationTests: XCTestCase {
         let app = launchApp(view: "alle")
         showSidebar(in: app)
         openSidebarOptions(in: app)
-        let parts = ["Neue Umsätze", "Vermögen", "Knöpfe und Suche bei „Konten“", "Zahlungen", "Dokumente", "Kategorien"]
+        let parts = ["Neue Umsätze", "Vermögen", "Knöpfe und Suche bei „Konten“", "Zahlungen", "Lastschrifteinzug", "Dokumente", "Kategorien"]
         for part in parts {
             setSwitch(part, to: false, in: app)
         }
@@ -280,6 +280,7 @@ final class NavigationTests: XCTestCase {
         openSidebarOptions(in: app)
         setSwitch("Knöpfe und Suche bei „Konten“", to: false, in: app)
         setSwitch("Zahlungen", to: false, in: app)
+        setSwitch("Lastschrifteinzug", to: false, in: app)
         closeSidebarOptions(in: app)
         XCTAssertFalse(search.exists, "Das Suchfeld steht noch da")
         XCTAssertTrue(other.waitForExistence(timeout: 5), "Die Suche wirkt ohne Feld weiter")

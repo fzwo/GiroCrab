@@ -221,7 +221,7 @@ final class ViewOptionTests: XCTestCase {
         }
 
         let model = makeModel()
-        XCTAssertEqual(model.hiddenSidebarParts, [.categories, .payments])
+        XCTAssertEqual(model.hiddenSidebarParts, [.categories, .payments, .directDebits])
         XCTAssertEqual(model.accountView, .byKind)
         checkBars()
 

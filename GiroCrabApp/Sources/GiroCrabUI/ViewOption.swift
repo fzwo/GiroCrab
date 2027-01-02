@@ -62,7 +62,7 @@ struct ViewOption: Identifiable {
 
     static let all: [ViewOption] = [
         .init(SidebarPart.hiddenKey, .sidebar, .all, String(localized: "In der Seitenleiste anzeigen"), [String](),
-              simple: [SidebarPart.accountTools, .payments, .documents].map(\.rawValue).sorted()),
+              simple: [SidebarPart.accountTools, .payments, .directDebits, .documents].map(\.rawValue).sorted()),
         section(SidebarPart.categoriesCollapsedKey, .sidebar, standard: false, simple: true),
         section(SidebarPart.tagsCollapsedKey, .sidebar, standard: true, simple: true),
         .init(AccountSidebarMode.defaultsKey, .sidebar, .all, String(localized: "Konten anzeigen"), nil),

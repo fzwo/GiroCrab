@@ -41,19 +41,22 @@ Unter **Einstellungen › Allgemein › Dock & Menüleiste** lassen sich die bei
 
 ## Seitenleiste auf dem Mac
 
-Was die Seitenleiste zeigt, steht im Fenster [Ansicht anpassen](ANSICHTEN_UI.md) im Reiter **Seitenleiste** (`SidebarParts.swift`): sieben Häkchen, die Kontenansicht, die Dichte (Kompakt oder Großzügig) und „Archivierte Konten anzeigen“. In „Erweitert“ sind zu Beginn alle Häkchen an, in „Einfach“ fehlen Zahlungen, Dokumente und die Knöpfe bei „Konten“. Die Konten selbst bleiben immer sichtbar.
+Was die Seitenleiste zeigt, steht im Fenster [Ansicht anpassen](ANSICHTEN_UI.md) im Reiter **Seitenleiste** (`SidebarParts.swift`): acht Häkchen, die Kontenansicht, die Dichte (Kompakt oder Großzügig) und „Archivierte Konten anzeigen“. In „Erweitert“ sind zu Beginn alle Häkchen an, in „Einfach“ fehlen Zahlungen, Lastschrifteinzug, Dokumente und die Knöpfe bei „Konten“. Die Konten selbst bleiben immer sichtbar.
 
 | Häkchen | Blendet aus |
 | --- | --- |
 | Neue Umsätze | „Neue Umsätze“ samt Zähler. Die Zähler an den Konten und am Dock-Symbol bleiben. |
 | Vermögen | „Vermögen“ |
 | Knöpfe und Suche bei „Konten“ | Kontenansicht, Archiv, „Neue Gruppe“, „Gruppen bearbeiten“ und das Suchfeld |
-| Zahlungen | „Geplant“, „Lastschrifteinzug“, „Abos & Verträge“ |
+| Zahlungen | „Geplant“, „Abos & Verträge“ |
+| Lastschrifteinzug | „Lastschrifteinzug“ |
 | Dokumente | „Belege & Postbox“ |
 | Kategorien | „Ohne Kategorie“ und alle Kategorien |
 | Tags | Die [Tags](SEITENLEISTE_TAGS_UI.md) samt Überschrift |
 
 Ein Rechtsklick auf freie Fläche, Überschriften, Fußzeile und Zeilen ohne eigenes Menü („Vermögen“, „Geplant“, „Lastschrifteinzug“, „Abos & Verträge“) bietet **Ansicht anpassen …** an und öffnet denselben Reiter.
+
+Die Überschrift „Zahlungen“ verschwindet erst mit ihrer letzten Zeile. Wer „Zahlungen“ ausgeblendet hatte, bevor „Lastschrifteinzug“ ein eigenes Häkchen bekam, sieht weiterhin keine der drei Zeilen. Ohne Mandate bietet „Lastschrifteinzug“ selbst **Aus der Seitenleiste ausblenden** an, danach an derselben Stelle **In der Seitenleiste anzeigen**.
 
 Ausblenden ändert nur die Seitenleiste: Auswahl und Filter bleiben, ein eingegebener Suchtext wird geleert. Die Seiten bleiben über die Befehlspalette (⌘K) erreichbar. GiroCrab startet immer mit „Alle Konten“.
 

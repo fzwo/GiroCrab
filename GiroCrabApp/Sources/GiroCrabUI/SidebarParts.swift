@@ -7,7 +7,8 @@ enum SidebarPart: String, CaseIterable, Identifiable {
     case wealth
     /// The buttons beside the „Konten“ heading and the search field below it.
     case accountTools
-    case payments
+    case payments = "ownPayments"
+    case directDebits
     case documents
     case categories
     case tags
@@ -19,7 +20,10 @@ enum SidebarPart: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static func loadHidden(_ defaults: UserDefaults = AppDefaults.store) -> Set<SidebarPart> {
-        Set((defaults.stringArray(forKey: hiddenKey) ?? []).compactMap(SidebarPart.init))
+        Set((defaults.stringArray(forKey: hiddenKey) ?? []).flatMap { name -> [SidebarPart] in
+            // stored before „Lastschrifteinzug“ had its own switch: all three rows were off
+            name == "payments" ? [.payments, .directDebits] : SidebarPart(rawValue: name).map { [$0] } ?? []
+        })
     }
 
     static func saveHidden(_ parts: Set<SidebarPart>, _ defaults: UserDefaults = AppDefaults.store) {
@@ -41,6 +45,7 @@ enum SidebarPart: String, CaseIterable, Identifiable {
         case .wealth: "Vermögen"
         case .accountTools: "Knöpfe und Suche bei „Konten“"
         case .payments: "Zahlungen"
+        case .directDebits: "Lastschrifteinzug"
         case .documents: "Dokumente"
         case .categories: "Kategorien"
         case .tags: "Tags"
@@ -55,6 +60,12 @@ extension AppModel {
     func setShownInSidebar(_ part: SidebarPart, _ shown: Bool) {
         if shown { hiddenSidebarParts.remove(part) } else { hiddenSidebarParts.insert(part) }
         if part == .accountTools, !shown { sidebarAccountSearch = "" }
+    }
+
+    /// The offer of the page without mandates; the page stays open.
+    func hideDirectDebitsFromSidebar() {
+        setShownInSidebar(.directDebits, false)
+        showToast(String(localized: "Ausgeblendet. Wieder einblenden: „Ansicht anpassen“ › „Seitenleiste“"))
     }
 
     /// A running search keeps its field also in a view that hides it: no account stays out of the list unseen.
@@ -85,7 +96,8 @@ extension SidebarPart {
         switch self {
         case .newBookings: [.newBookings]
         case .wealth: [.wealth]
-        case .payments: [.planned, .directDebits, .subscriptions]
+        case .payments: [.planned, .subscriptions]
+        case .directDebits: [.directDebits]
         case .documents: [.documents]
         case .accountTools, .categories, .tags: []
         }

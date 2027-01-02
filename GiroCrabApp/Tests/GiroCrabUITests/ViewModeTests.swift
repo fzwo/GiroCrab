@@ -89,7 +89,7 @@ final class ViewModeTests: XCTestCase {
                        [.navigation, .viewTabs, .transfer, .sync, .inspector, .search])
         XCTAssertEqual(BookingHeaderLayout.simple.visibleRows, [.item(.period), .item(.direction), .item(.filters)])
         sets.switchTo(.simple)
-        XCTAssertEqual(SidebarPart.loadHidden(defaults), [.accountTools, .payments, .documents])
+        XCTAssertEqual(SidebarPart.loadHidden(defaults), [.accountTools, .payments, .directDebits, .documents])
         XCTAssertEqual(defaults.string(forKey: BookingDensity.defaultsKey), BookingDensity.compact.rawValue)
         XCTAssertTrue(defaults.bool(forKey: ViewLayout.roomyRowsKey))
         for key in [ViewLayout.statisticsKey, ViewLayout.headerAccountHolderKey] {
@@ -262,7 +262,7 @@ final class ViewModeTests: XCTestCase {
         AppDefaults.store.set("spacious", forKey: BookingDensity.defaultsKey)
 
         model.restoreViewStandard(.sidebar)
-        XCTAssertEqual(model.hiddenSidebarParts, [.accountTools, .payments, .documents])
+        XCTAssertEqual(model.hiddenSidebarParts, [.accountTools, .payments, .directDebits, .documents])
         XCTAssertEqual(AppDefaults.store.string(forKey: BookingDensity.defaultsKey), "spacious")
         model.switchView(to: .advanced)
         XCTAssertEqual(model.hiddenSidebarParts, [.wealth])

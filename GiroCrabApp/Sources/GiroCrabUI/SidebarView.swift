@@ -288,9 +288,10 @@ struct SidebarView: View {
             }
             }
             // payments and documents are used less often: below the accounts, each under its heading
-            if model.showsInSidebar(.payments) {
+            if model.showsInSidebar(.payments) || model.showsInSidebar(.directDebits) {
             SidebarCaption("Zahlungen", open: !paymentsCollapsed, toggle: toggler($paymentsCollapsed))
             if !paymentsCollapsed {
+            if model.showsInSidebar(.payments) {
             // „Geplant“ (#240): ordered at the bank, not booked yet
             HStack(spacing: DisclosureChevron.gap) {
                 SidebarLeadingSlot()
@@ -302,6 +303,8 @@ struct SidebarView: View {
             .sidebarOptionsMenu(model)
             .sidebarItem(.planned)
             .listRowInsets(Self.rowInsets)
+            }
+            if model.showsInSidebar(.directDebits) {
             // „Lastschrifteinzug“ (#143): mandates and collections
             HStack(spacing: DisclosureChevron.gap) {
                 SidebarLeadingSlot()
@@ -313,6 +316,8 @@ struct SidebarView: View {
             .sidebarOptionsMenu(model)
             .sidebarItem(.directDebits)
             .listRowInsets(Self.rowInsets)
+            }
+            if model.showsInSidebar(.payments) {
             // „Abos“ (#1787): marked recurring expenses
             HStack(spacing: DisclosureChevron.gap) {
                 SidebarLeadingSlot()
@@ -323,6 +328,7 @@ struct SidebarView: View {
             .sidebarOptionsMenu(model)
             .sidebarItem(.subscriptions)
             .listRowInsets(Self.rowInsets)
+            }
             }
             }
             if model.showsInSidebar(.documents) {

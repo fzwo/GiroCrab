@@ -61,6 +61,44 @@ final class DirectDebitTests: XCTestCase {
     }
 
     #if os(macOS)
+    /// „Aus der Seitenleiste ausblenden“ on the page without mandates: the page stays and then offers the way back.
+    func testEmptyPageHidesItsSidebarRowAndBringsItBack() throws {
+        // What assistive programs set in the running app; without it SwiftUI builds no tree. Not stored anywhere.
+        func assistive(_ on: NSNumber) {
+            NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: on, with: "AXEnhancedUserInterface")
+        }
+        assistive(true)
+        defer { assistive(false); AppDefaults.store.removeObject(forKey: SidebarPart.hiddenKey) }
+        model.sidebarSelection = .directDebits
+        let host = NSHostingView(rootView: DirectDebitsView().environment(model))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        func find(_ title: String, in element: NSObject) -> NSObject? {
+            if element.value(forKey: "accessibilityLabel") as? String == title { return element }
+            return (element.value(forKey: "accessibilityChildren") as? [NSObject] ?? []).lazy.compactMap { find(title, in: $0) }.first
+        }
+        func wait(until done: () -> Bool) {
+            for _ in 0..<100 where !done() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        }
+        func press(_ title: String) throws {
+            wait { find(title, in: host) != nil }
+            _ = (try XCTUnwrap(find(title, in: host), title) as AnyObject).accessibilityPerformPress?()
+        }
+
+        wait { !model.mandates.isEmpty }
+        for mandate in model.mandates { model.deleteMandate(mandate) }
+        try press("Aus der Seitenleiste ausblenden")
+        XCTAssertFalse(model.showsInSidebar(.directDebits))
+        XCTAssertTrue(model.showsInSidebar(.payments))
+        XCTAssertEqual(model.mainColumn, .directDebits)
+        XCTAssertTrue(try XCTUnwrap(model.toast).contains("Ansicht anpassen"))
+        try press("In der Seitenleiste anzeigen")
+        XCTAssertTrue(model.showsInSidebar(.directDebits))
+        XCTAssertEqual(model.mainColumn, .directDebits)
+    }
+
     func testInactiveMandateSelectionKeepsTheReturnWarningLegible() async throws {
         for look in AppColorLook.allCases {
             for scheme in [ColorScheme.light, .dark] {

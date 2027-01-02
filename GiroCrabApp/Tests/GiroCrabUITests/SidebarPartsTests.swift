@@ -7,6 +7,9 @@ import SwiftUI
 /// Parts of the sidebar that can be switched off.
 @MainActor
 final class SidebarPartsTests: XCTestCase {
+    /// For tests that count rows: no section folded away by what an earlier run stored.
+    private lazy var unfolded = UserDefaults(suiteName: testDefaultsSuite("sidebar-rows"))!
+
     private func makeModel() -> AppModel {
         AppModel(options: LaunchOptions(arguments: ["--demo-seed"], environment: [:]))
     }
@@ -36,7 +39,42 @@ final class SidebarPartsTests: XCTestCase {
 
     func testUnknownStoredPartIsIgnored() {
         AppDefaults.store.set(["payments", "later"], forKey: SidebarPart.hiddenKey)
-        XCTAssertEqual(SidebarPart.loadHidden(), [.payments])
+        XCTAssertEqual(SidebarPart.loadHidden(), [.payments, .directDebits])
+    }
+
+    /// „Zahlungen“ hid all three rows before „Lastschrifteinzug“ got its own switch: none of them comes back.
+    func testPaymentsHiddenBeforeTheUpdateStayHidden() {
+        AppDefaults.store.set(["payments"], forKey: SidebarPart.hiddenKey)
+        let model = makeModel()
+        XCTAssertFalse(model.showsInSidebar(.payments))
+        XCTAssertFalse(model.showsInSidebar(.directDebits))
+        // bringing one back does not bring the other, also after a restart
+        model.setShownInSidebar(.directDebits, true)
+        XCTAssertEqual(makeModel().hiddenSidebarParts, [.payments])
+        model.setShownInSidebar(.payments, true)
+        model.setShownInSidebar(.directDebits, false)
+        XCTAssertEqual(makeModel().hiddenSidebarParts, [.directDebits])
+    }
+
+    /// The heading „Zahlungen“ stays as long as one of its rows does.
+    func testPaymentsHeadingGoesWithItsLastRow() throws {
+        let model = makeModel()
+        let host = NSHostingView(rootView: SidebarView().environment(model).defaultAppStorage(unfolded))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 1600),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        func rows(_ hidden: Set<SidebarPart>) throws -> Int {
+            model.hiddenSidebarParts = hidden
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            return try XCTUnwrap(host.firstTable).numberOfRows
+        }
+        let all = try rows([])
+        XCTAssertEqual(try rows([.directDebits]), all - 1)
+        XCTAssertEqual(try rows([.payments]), all - 2, "heading and „Lastschrifteinzug“ stay")
+        XCTAssertEqual(try rows([.payments, .directDebits]), all - 4, "nothing below the heading, no heading")
     }
 
     /// Without its field a search would keep accounts out of the list with nothing to show for it.
@@ -133,7 +171,7 @@ final class SidebarPartsTests: XCTestCase {
     /// The real list: a page stays open, and stays selected, while its row is hidden.
     func testSelectionAndFiltersSurviveHidingTheirRow() throws {
         let model = makeModel()
-        let host = NSHostingView(rootView: SidebarView().environment(model))
+        let host = NSHostingView(rootView: SidebarView().environment(model).defaultAppStorage(unfolded))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 1600),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -146,7 +184,7 @@ final class SidebarPartsTests: XCTestCase {
         settle()
         let category = try XCTUnwrap(model.categoryTree.first).id
         let rows: [(SidebarPart, SidebarItem)] = [(.newBookings, .newBookings), (.wealth, .wealth),
-                                                   (.payments, .planned), (.documents, .documents), (.categories, .category(category))]
+                                                   (.payments, .planned), (.directDebits, .directDebits), (.documents, .documents), (.categories, .category(category))]
         for (part, item) in rows {
             model.interactiveSidebarSelection = item
             model.searchText = "Miete"
